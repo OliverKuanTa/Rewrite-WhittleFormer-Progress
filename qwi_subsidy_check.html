@@ -1,0 +1,287 @@
+<title>QWI 補貼檢查</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column; concept → paper → code → consequences → verdict checklist; code and tables scroll in place */
+:root{
+  --bg:#F7F8FB; --surface:#FFFFFF; --ink:#1C2A44; --muted:#5A6578; --line:#D5DCE6;
+  --blue:#1F5FAF; --blue-bg:#EAF2FB;
+  --purple:#6A3DB5; --purple-bg:#F3EEFA;
+  --green:#12704F; --green-bg:#E5F3EC;
+  --warn:#9A4508; --warn-bg:#FDF0E2;
+  --red:#A3262A; --red-bg:#FBEAEA;
+  --code-bg:#1C2A44; --code-ink:#E6EDF7; --code-cm:#9DB2CC; --code-hl:#F6C177;
+  --f-body:'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', sans-serif;
+  --f-mono:'JetBrains Mono', Consolas, 'Courier New', monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#121821; --surface:#1A2230; --ink:#E4EAF3; --muted:#9AA6B8; --line:#2E3A4C;
+  --blue:#7FB0EC; --blue-bg:#1B2B42; --purple:#B79AEB; --purple-bg:#2A2140;
+  --green:#6FCFA6; --green-bg:#163328; --warn:#F0A766; --warn-bg:#3A2613;
+  --red:#F08A8D; --red-bg:#3A1C1E; --code-bg:#0D131C; --code-ink:#E6EDF7; --code-cm:#8FA4BF; --code-hl:#F6C177;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121821; --surface:#1A2230; --ink:#E4EAF3; --muted:#9AA6B8; --line:#2E3A4C;
+  --blue:#7FB0EC; --blue-bg:#1B2B42; --purple:#B79AEB; --purple-bg:#2A2140;
+  --green:#6FCFA6; --green-bg:#163328; --warn:#F0A766; --warn-bg:#3A2613;
+  --red:#F08A8D; --red-bg:#3A1C1E; --code-bg:#0D131C; --code-ink:#E6EDF7; --code-cm:#8FA4BF; --code-hl:#F6C177;
+  color-scheme:dark}
+body{background:var(--bg); color:var(--ink); font-family:var(--f-body); font-size:16px; line-height:1.7;
+  padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); padding-block:40px 80px}
+.wrap{max-width:900px; margin:0 auto; display:flex; flex-direction:column; gap:44px}
+header{display:flex; flex-direction:column; gap:8px; border-bottom:2px solid var(--line); padding-bottom:20px}
+.meta{font-size:14px; color:var(--muted); letter-spacing:.5px}
+h1{font-size:32px; line-height:1.3; margin:0; text-wrap:balance}
+h2{font-size:23px; line-height:1.35; margin:0; text-wrap:balance; display:flex; gap:12px; align-items:baseline}
+h2 .n{font-family:var(--f-mono); font-size:15px; color:var(--blue); font-weight:500; flex-shrink:0}
+h3{font-size:18px; margin:0}
+section{display:flex; flex-direction:column; gap:16px}
+p{margin:0; max-width:70ch}
+ul,ol{margin:0; padding-left:1.4em; display:flex; flex-direction:column; gap:6px}
+.lead{font-size:17px}
+.muted{color:var(--muted)}
+.box{background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:16px 20px; display:flex; flex-direction:column; gap:8px; min-width:0}
+.box.ok{background:var(--green-bg); border-color:transparent}
+.box.warn{background:var(--warn-bg); border-color:transparent}
+.box.bad{background:var(--red-bg); border-color:transparent}
+.box .bt{font-weight:700}
+.box.ok .bt{color:var(--green)} .box.warn .bt{color:var(--warn)} .box.bad .bt{color:var(--red)}
+.eq{font-family:var(--f-mono); background:var(--blue-bg); border-radius:6px; padding:14px 18px; font-size:15px; line-height:1.85; overflow-x:auto; white-space:pre}
+.code{font-family:var(--f-mono); background:var(--code-bg); color:var(--code-ink); border-radius:6px; padding:14px 18px; font-size:14px; line-height:1.7; overflow-x:auto; white-space:pre}
+.code .c{color:var(--code-cm)} .code .h{color:var(--code-hl); font-weight:500}
+code{font-family:var(--f-mono); font-size:.9em; background:var(--blue-bg); padding:1px 5px; border-radius:4px}
+.tw{overflow-x:auto; border:1px solid var(--line); border-radius:8px; background:var(--surface)}
+table{border-collapse:collapse; width:100%; min-width:600px; font-size:15px}
+th,td{text-align:left; vertical-align:top; padding:10px 14px; border-bottom:1px solid var(--line)}
+th{background:var(--blue-bg); font-weight:700}
+tr:last-child td{border-bottom:none}
+.pill{display:inline-block; font-size:12px; font-weight:700; letter-spacing:.5px; padding:2px 9px; border-radius:999px; white-space:nowrap}
+.pill.ok{background:var(--green-bg); color:var(--green)}
+.pill.code{background:var(--red-bg); color:var(--red)}
+.pill.con{background:var(--purple-bg); color:var(--purple)}
+.pill.unv{background:var(--warn-bg); color:var(--warn)}
+.two{display:grid; grid-template-columns:1fr 1fr; gap:16px}
+.two > *{min-width:0}
+.loop{display:grid; grid-template-columns:1fr auto 1fr auto 1fr; gap:10px; align-items:stretch}
+.loop .st{background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:12px 14px; font-size:15px; min-width:0}
+.loop .st b{display:block; color:var(--blue)}
+.loop .ar{align-self:center; font-family:var(--f-mono); color:var(--muted); font-size:20px}
+.loop .back{grid-column:1 / -1; font-size:15px; padding:10px 14px; border-radius:8px; border:1px dashed var(--line)}
+.loop .back.cut{border-color:var(--red); color:var(--red); background:var(--red-bg)}
+.loop .back.on{border-color:var(--green); color:var(--green); background:var(--green-bg)}
+.loop .st.cut{border-color:var(--red)}
+@media (max-width:680px){
+  .two{grid-template-columns:1fr} h1{font-size:26px}
+  .loop{grid-template-columns:1fr} .loop .ar{transform:rotate(90deg); justify-self:center}
+}
+</style>
+
+<div class="wrap">
+
+<header>
+<p class="meta">Oliver · 2026-11-30 · 自我檢查用：程式問題還是觀念問題</p>
+<h1>QWI 的補貼 λ、Whittle index，與程式裡補貼為 0 的問題</h1>
+<p class="lead muted">先講觀念，再對照論文第四章與 <code>multi_training/dqn.py</code>，最後用一張清單把每個說法分成「觀念正確」「程式問題」「觀念誤區」「尚未驗證」。</p>
+</header>
+
+<section>
+<h2><span class="n">00</span>結論</h2>
+<div class="box bad">
+<p class="bt">程式問題：Q target 沒有加補貼</p>
+<p>論文 (4-method.tex:156) 寫被動動作的 reward 是 r + λ<sub>θ</sub>(s)。程式 <code>dqn.py:528</code> 另外建了一個全 0 的張量，遮住真正的 λ，所以 Q target 實際是 r + 0。λ head 有在訓練，但 λ 從來沒有回饋進 Q。</p>
+</div>
+<div class="two">
+<div class="box warn">
+<p class="bt">現在的訓練環境：排序大致不受影響</p>
+<p>jam 不改變轉移，Q₁ − Q₀ = r₁ − r₀ = 2pᵗ − 1，跟 λ 無關。λ 沒有固定點、會一直漂，但漂的方向是 2pᵗ − 1 的正負號，排序大致跟著 pᵗ。這只是推導，還沒用實驗確認。</p>
+</div>
+<div class="box bad">
+<p class="bt">jam 有後果時（設計 2）：λ 不再是 Whittle index</p>
+<p>V(s′) 會依賴動作與補貼。沒有補貼，Q 學到的是「之後 jam 不用付代價」的世界，index 會退回接近只看當下。</p>
+</div>
+</div>
+<p>你的觀念（index 是讓 jam 與不 jam 一樣好的補貼；QWI 用兩個時間尺度找到它）是對的。問題在程式少接了一條線。</p>
+</section>
+
+<section>
+<h2><span class="n">01</span>觀念：補貼 λ 是什麼，Whittle index 怎麼從它定義</h2>
+<h3>補貼從哪來</h3>
+<p>原問題每步最多 jam K 架，各 UAV 互相耦合。對這個限制做 Lagrangian 鬆弛，乘上價格 λ（4-method.tex:50–55）：</p>
+<div class="eq">Σᵢ r(sᵢ,aᵢ) − λ(Σᵢ aᵢ − K)  =  Σᵢ [ r(sᵢ,aᵢ) + λ(1 − aᵢ) ]  +  常數</div>
+<p>於是每架 UAV 變成獨立的單臂問題：jam 拿原本的 reward，不 jam 多拿 λ。λ 可以看成「每次 jam 的價格」，或「乖乖不 jam 的補償」。</p>
+
+<h3>固定 λ 下的 Q 函數（4-method.tex:63–67）</h3>
+<div class="eq">Q_λ(s,1) = E[ r(s,1)     + γ · max_a′ Q_λ(s′,a′) ]
+Q_λ(s,0) = E[ r(s,0) + λ + γ · max_a′ Q_λ(s′,a′) ]</div>
+<p>重點：<b>λ 出現在每一個未來狀態的被動動作裡</b>，所以 max Q_λ(s′,·) 本身也依賴 λ。</p>
+
+<h3>Whittle index 的定義（4-method.tex:72–82）</h3>
+<div class="eq">λ*(s) = 使得 Q_λ(s,1) = Q_λ(s,0) 的那個 λ      （無差異條件）</div>
+<p>直覺：λ*(s) 是「要給多少補償，才讓你願意放過這架 UAV」。願意付越多才放過，代表越值得 jam。</p>
+
+<h3>用我們的環境算一次</h3>
+<p>目前訓練環境：r(s,1) = pᵗ，r(s,0) = 1 − pᵗ，s′ 與動作無關，所以兩式的 γ·max Q_λ(s′,·) 完全相同，相減抵消：</p>
+<div class="eq">Q_λ(s,1) − Q_λ(s,0) = pᵗ − (1 − pᵗ) − λ = 2pᵗ − 1 − λ
+令它為 0  ⇒  λ*(s) = 2pᵗ − 1</div>
+<p class="muted">例：pᵗ = 0.8 時 λ* = 0.6。給被動動作 0.6 的補償，jam 與不 jam 一樣好。</p>
+</section>
+
+<section>
+<h2><span class="n">02</span>觀念：QWI 怎麼學到 λ*，補貼為什麼是必要的</h2>
+<p>λ* 的定義需要「收斂後的 Q_λ」，但 Q_λ 又依賴 λ。QWI（Avrachenkov &amp; Borkar）用兩個時間尺度同時更新：</p>
+<div class="eq">快：Q ← 往 r + (1−a)·λ + γ·max Q(s′) 學        （Q 追上目前 λ 下的 Q_λ）
+慢：λ ← λ + β · ( Q(s,1) − Q(s,0) )             （論文式 slow-ode，4-method.tex:179）</div>
+<p>為什麼會停：λ 變大，被動動作多拿補貼，Q(s,0) 上升，Q₁ − Q₀ 變小。λ 一直被推到 Q₁ − Q₀ = 0 為止，那一點就是 λ*。這要求 Q₁ − Q₀ 隨 λ 遞減（indexability）。</p>
+
+<p><b>這是一個迴圈，補貼就是迴圈裡的那條回饋線：</b></p>
+<div class="loop">
+<div class="st"><b>λ head</b>輸出 λ(s)</div>
+<div class="ar">→</div>
+<div class="st cut"><b>Q target</b>被動動作加上 λ</div>
+<div class="ar">→</div>
+<div class="st"><b>Q gap</b>Q₁ − Q₀ 隨 λ 變小</div>
+<div class="back on">論文設計：Q gap 再回去更新 λ，λ 增加讓 gap 縮小，最後停在 gap = 0，也就是 λ = λ*</div>
+<div class="back cut">程式現況：中間那條「λ → Q target」斷掉，gap 不隨 λ 改變，λ 沒有停下來的點</div>
+</div>
+
+<div class="box">
+<p class="bt">論文已註明的一個近似（4-method.tex:183）</p>
+<p>表格版 QWI 對每個參考狀態 ŝ 各學一個 Q，補貼 λ(ŝ) 加在<b>所有</b>狀態上。論文的寫法改成加<b>目前狀態</b>的 λ<sub>θ</sub>(s)。在轉移與動作無關的環境裡，未來項會抵消，兩者等價；轉移與動作有關時，這也是一個近似，需要另外說明。</p>
+</div>
+</section>
+
+<section>
+<h2><span class="n">03</span>程式現況：逐行對照</h2>
+<div class="code"><span class="c"># multi_training/dqn.py</span>
+<span class="c"># :490  網路有輸出真正的 λ</span>
+qs, lambda_n = self._forward_networks(state_ctx_list)
+<span class="c"># :491  但只把 qs 傳進去，λ 沒傳</span>
+reward_term, max_next_q = self._compute_targets(batch_actions, batch_rewards, next_state_ctx_list, qs)
+<span class="c"># :496</span>
+value_targets = reward_term + self.gamma * max_next_q
+
+<span class="c"># :525  _compute_targets 內部</span>
+r_s0 = torch.where(batch_actions == 0, batch_rewards, 0.0)
+r_s1 = torch.where(batch_actions == 1, batch_rewards, 0.0)
+<span class="h">lambda_n = qs.new_zeros(qs.shape[0], 1)  # placeholder, not used for r_s1</span>   <span class="c"># :528 全 0，遮住外面的 λ</span>
+reward_term = (1 - batch_actions) * (r_s0 + lambda_n.detach().reshape(-1)) + batch_actions * r_s1
+<span class="c">#            = 被動：r + 0       主動：r</span>
+
+<span class="c"># :549–585  _update_lambda（慢時間尺度）</span>
+lambda_targets = lambda_values.detach() + (qs[:, 1].detach() - qs[:, 0].detach())
+lambda_loss = self.lambda_loss_fn(lambda_values, lambda_targets)   <span class="c"># Huber</span>
+<span class="c"># 等價於 λ 往 (Q1 − Q0) 的方向走一步</span>
+
+<span class="c"># :688  算 TD error（prioritized replay 用）也一樣丟掉 λ</span>
+qs, _ = self._forward_networks(state_ctx_list)</div>
+<div class="tw"><table>
+<tr><th style="width:30%">項目</th><th style="width:30%">程式</th><th>來源</th></tr>
+<tr><td>λ 更新頻率</td><td>每 4 次 Q 更新一次</td><td><code>multi_algorithm_config.yml:89</code> <code>lambda_update_interval: 4</code></td></tr>
+<tr><td>λ 學習率</td><td>1e-5（Q 的學習率較大）</td><td><code>multi_algorithm_config.yml:84</code></td></tr>
+<tr><td>λ optimizer</td><td>AdamW，作用在整個網路（含共用的 Transformer）</td><td><code>dqn.py:101–102</code></td></tr>
+<tr><td>λ loss</td><td>Huber</td><td><code>dqn.py:52</code></td></tr>
+<tr><td>其他地方有沒有補貼</td><td>沒有；reward wrapper 也沒加減 λ</td><td><code>reward.py</code></td></tr>
+</table></div>
+<p>兩個時間尺度（每 4 次更新一次、學習率較小）有實作；缺的只有「λ 進 Q target」那一行。註解寫 placeholder，比較像當初先留位置、之後沒接上，但是否刻意要問同學。</p>
+</section>
+
+<section>
+<h2><span class="n">04</span>論文與程式對照</h2>
+<div class="tw"><table>
+<tr><th style="width:30%">論文說法</th><th style="width:16%">位置</th><th style="width:30%">程式</th><th>一致？</th></tr>
+<tr><td>r̃ = r + (1−a)·sg[λ<sub>θ</sub>(s)]</td><td>4-method.tex:156</td><td>r̃ = r</td><td><span class="pill code">不一致</span></td></tr>
+<tr><td>λ loss：Huber(λ − sg[λ + Q₁ − Q₀])</td><td>:169–173</td><td>相同</td><td><span class="pill ok">一致</span></td></tr>
+<tr><td>兩時間尺度：T<sub>λ</sub> 次更新一次、η<sub>λ</sub> &lt; η<sub>Q</sub></td><td>:181</td><td>每 4 次、1e-5</td><td><span class="pill ok">一致</span></td></tr>
+<tr><td>λ 收斂到 Whittle index（slow-ode 的穩定點）</td><td>:179–181</td><td>沒有補貼就沒有穩定點</td><td><span class="pill code">不成立</span></td></tr>
+<tr><td>推論只用 index head</td><td>:242</td><td>讀 λ head</td><td><span class="pill ok">一致</span></td></tr>
+</table></div>
+<p class="muted">4-method.tex:188 的 \impl 段落已經寫了「目前實作沒有把補貼加進 Q target」，所以論文裡這個落差是有標記的；要決定的是照程式改寫，還是請同學修程式後重訓。</p>
+</section>
+
+<section>
+<h2><span class="n">05</span>後果：有補貼和沒補貼，λ 會長成什麼樣</h2>
+<h3>情況 A：轉移與動作無關（現在的訓練環境、設計 1）</h3>
+<div class="eq">有補貼：  Q₁ − Q₀ = 2pᵗ − 1 − λ   ⇒  λ 收斂到 2pᵗ − 1
+沒補貼：  Q₁ − Q₀ = 2pᵗ − 1       ⇒  λ ← λ + β(2pᵗ − 1)，每次都推同一個方向，不會停</div>
+<div class="tw"><table>
+<tr><th style="width:22%"></th><th style="width:39%">有補貼（論文設計）</th><th>沒補貼（程式現況）</th></tr>
+<tr><td>固定點</td><td>λ = 2pᵗ − 1</td><td>沒有，λ 持續漂移</td></tr>
+<tr><td>λ 的絕對值</td><td>有意義，λ &gt; 0 代表值得 jam</td><td>沒有意義，取決於訓練多久</td></tr>
+<tr><td>正負號</td><td>正確</td><td>正確（跟 2pᵗ − 1 同號）</td></tr>
+<tr><td>排序</td><td>跟著 pᵗ</td><td>理想上跟著 pᵗ，但有下面三個干擾</td></tr>
+</table></div>
+<div class="box warn">
+<p class="bt">為什麼「排序跟著 pᵗ」只是近似、還沒驗證</p>
+<ul>
+<li><b>AdamW 會正規化步長</b>：每步移動量接近學習率，不一定跟 2pᵗ − 1 的大小成正比，所以正負號可靠，大小關係不一定。</li>
+<li><b>出現次數</b>：replay 裡越常被抽到的狀態，λ 被推得越多，漂移量和出現頻率有關。</li>
+<li><b>共用網路</b>：λ 不是逐狀態儲存，所有狀態透過同一個 Transformer 一起被推，彼此會互相影響；AdamW 的 weight decay 也會拉住一點。</li>
+</ul>
+</div>
+
+<h3>情況 B：轉移與動作有關（設計 2，或 jam 會讓 UAV 消失）</h3>
+<p>這時 γ·max Q(s′,·) 依賴動作，不會抵消，而且 max Q(s′,·) 裡包含「之後還要不要 jam」的決策。</p>
+<div class="two">
+<div class="box bad">
+<p class="bt">沒補貼</p>
+<p>Q 學的是 λ = 0 的世界：之後 jam 不用付任何代價。不 jam 的一方會變成「下一步再打就好」，Q₁ − Q₀ 只剩當下的差異。λ 依然漂移，排序退回接近 pᵗ，學不到未來威脅。</p>
+</div>
+<div class="box ok">
+<p class="bt">有補貼</p>
+<p>之後每一次 jam 都要放棄 λ 的補償，Q₀ 會反映「現在不打，之後打也有代價」。index 代表「值不值得現在用掉一次 jam」，這才是 Whittle index。</p>
+</div>
+</div>
+</section>
+
+<section>
+<h2><span class="n">06</span>檢查清單：是程式問題還是觀念問題</h2>
+<div class="tw"><table>
+<tr><th style="width:44%">說法</th><th style="width:14%">判定</th><th>說明</th></tr>
+<tr><td>Whittle index 是讓 jam 與不 jam 一樣好的補貼</td><td><span class="pill ok">觀念正確</span></td><td>論文 :72–82 的定義</td></tr>
+<tr><td>QWI 的兩時間尺度會讓 λ 收斂到 index</td><td><span class="pill ok">觀念正確</span></td><td>前提是 Q target 有補貼、且 indexable</td></tr>
+<tr><td>λ head 的輸出就是 Whittle index</td><td><span class="pill code">程式問題</span></td><td>補貼沒接，λ 沒有固定點，只是漂移</td></tr>
+<tr><td>index = Q₁ − Q₀</td><td><span class="pill con">觀念誤區</span></td><td>Q₁ − Q₀ 是 λ 的更新方向；有補貼時收斂後它應該是 0。只有「沒補貼」且「轉移無關」時，Q₁ − Q₀ 才剛好等於 index 的值 2pᵗ − 1</td></tr>
+<tr><td>現在 λ 的排序 ≈ 2pᵗ − 1</td><td><span class="pill unv">尚未驗證</span></td><td>推導成立，但有 AdamW、出現次數、共用網路三個干擾</td></tr>
+<tr><td>目前環境下 γ 不影響 index</td><td><span class="pill ok">觀念正確</span></td><td>未來項抵消（論文 :187）</td></tr>
+<tr><td>用目前狀態的 λ(s) 當補貼等同表格版 QWI</td><td><span class="pill con">只在特例成立</span></td><td>轉移無關時等價；轉移有關時是近似（論文 :183）</td></tr>
+<tr><td>讓 jam 有後果後，只要改 reward 就好</td><td><span class="pill con">觀念誤區</span></td><td>還必須把 λ 接進 Q target，否則 index 退回當下</td></tr>
+<tr><td>補貼放 0 是刻意的設計</td><td><span class="pill unv">待問同學</span></td><td>註解寫 placeholder，像是沒接上</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2><span class="n">07</span>怎麼驗證（不用改程式就能做的先做）</h2>
+<ol>
+<li><b>λ 是否在漂移</b>：拿幾個固定的探測狀態，用不同訓練階段的 checkpoint 算 λ。如果大致線性增加或減少、沒有收斂，就確認「沒有固定點」。</li>
+<li><b>Q gap 是否 ≈ 2pᵗ − 1</b>：<code>get_test_action</code>（dqn.py:732–750）會回傳 q0、q1、λ。畫 Q₁ − Q₀ 對 2pᵗ − 1 的散布圖。</li>
+<li><b>排序是否跟著 pᵗ</b>：λ 對 pᵗ 的 Spearman 相關。如果很高，現在的論文寫法（index 反映當下威脅）有實驗支撐。</li>
+<li><b>修正後的檢查</b>（同學改完再做）：訓練後期 Q₁ − Q₀ 應該趨近 0，λ 應該穩定在 2pᵗ − 1 附近。</li>
+</ol>
+</section>
+
+<section>
+<h2><span class="n">08</span>修正方向（給同學參考，程式我只讀不改）</h2>
+<div class="code"><span class="c"># 概念上的改法：把網路輸出的 λ 傳進去，取代全 0 的 placeholder</span>
+qs, lambda_n = self._forward_networks(state_ctx_list)
+reward_term, max_next_q = self._compute_targets(batch_actions, batch_rewards, next_state_ctx_list, qs, <span class="h">lambda_n</span>)
+
+<span class="c"># _compute_targets 內</span>
+reward_term = (1 - a) * (r_s0 + <span class="h">lambda_n.detach().reshape(-1)</span>) + a * r_s1</div>
+<ul>
+<li>:688 的 TD error 也要同樣處理，prioritized replay 的優先度才一致。</li>
+<li>λ 要 detach（論文的 sg[·]），Q loss 才不會直接推動 λ head。</li>
+<li>改完之後 λ 會收斂，絕對值變得有意義，推論時就能用「λ &gt; 0 才 jam」當能耗門檻。</li>
+<li>若走設計 2（轉移與動作有關），還要決定補貼用目前狀態的 λ(s)，或讓 Q 以 λ 為輸入。前者是目前論文的寫法，實作最簡單。</li>
+</ul>
+</section>
+
+<section>
+<h2><span class="n">09</span>要問同學</h2>
+<ul>
+<li>dqn.py:528 的 placeholder 是刻意不加補貼，還是還沒接上？</li>
+<li>訓練過程中有沒有記錄 λ 的大小？是否看過它一直漂？</li>
+<li>論文用的 checkpoint 訓練了多久？（λ 漂移量跟訓練長度有關）</li>
+</ul>
+</section>
+
+</div>

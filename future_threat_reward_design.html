@@ -1,0 +1,275 @@
+<title>未來威脅 Reward 設計</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: single reading column, sections as numbered discussion steps, comparison tables scroll in place */
+:root{
+  --bg:#F7F8FB; --surface:#FFFFFF; --ink:#1C2A44; --muted:#5A6578; --line:#D5DCE6;
+  --blue:#1F5FAF; --blue-bg:#EAF2FB;
+  --purple:#6A3DB5; --purple-bg:#F3EEFA;
+  --green:#12704F; --green-bg:#E5F3EC;
+  --warn:#9A4508; --warn-bg:#FDF0E2;
+  --red:#A3262A; --red-bg:#FBEAEA;
+  --code-bg:#1C2A44; --code-ink:#E6EDF7; --code-cm:#9DB2CC;
+  --f-body:'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', sans-serif;
+  --f-mono:'JetBrains Mono', Consolas, 'Courier New', monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#121821; --surface:#1A2230; --ink:#E4EAF3; --muted:#9AA6B8; --line:#2E3A4C;
+  --blue:#7FB0EC; --blue-bg:#1B2B42; --purple:#B79AEB; --purple-bg:#2A2140;
+  --green:#6FCFA6; --green-bg:#163328; --warn:#F0A766; --warn-bg:#3A2613;
+  --red:#F08A8D; --red-bg:#3A1C1E; --code-bg:#0D131C; --code-ink:#E6EDF7; --code-cm:#8FA4BF;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121821; --surface:#1A2230; --ink:#E4EAF3; --muted:#9AA6B8; --line:#2E3A4C;
+  --blue:#7FB0EC; --blue-bg:#1B2B42; --purple:#B79AEB; --purple-bg:#2A2140;
+  --green:#6FCFA6; --green-bg:#163328; --warn:#F0A766; --warn-bg:#3A2613;
+  --red:#F08A8D; --red-bg:#3A1C1E; --code-bg:#0D131C; --code-ink:#E6EDF7; --code-cm:#8FA4BF;
+  color-scheme:dark}
+body{background:var(--bg); color:var(--ink); font-family:var(--f-body); font-size:16px; line-height:1.7;
+  padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); padding-block:40px 80px}
+.wrap{max-width:880px; margin:0 auto; display:flex; flex-direction:column; gap:44px}
+header{display:flex; flex-direction:column; gap:8px; border-bottom:2px solid var(--line); padding-bottom:20px}
+.meta{font-size:14px; color:var(--muted); letter-spacing:.5px}
+h1{font-size:32px; line-height:1.3; margin:0; text-wrap:balance}
+h2{font-size:23px; line-height:1.35; margin:0; text-wrap:balance; display:flex; gap:12px; align-items:baseline}
+h2 .n{font-family:var(--f-mono); font-size:15px; color:var(--blue); font-weight:500; flex-shrink:0}
+h3{font-size:18px; margin:0}
+section{display:flex; flex-direction:column; gap:16px}
+p{margin:0; max-width:68ch}
+ul,ol{margin:0; padding-left:1.4em; display:flex; flex-direction:column; gap:6px}
+.lead{font-size:17px}
+.muted{color:var(--muted)}
+.box{background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:16px 20px; display:flex; flex-direction:column; gap:8px}
+.box.rec{background:var(--green-bg); border-color:transparent}
+.box.warn{background:var(--warn-bg); border-color:transparent}
+.box.fix{background:var(--red-bg); border-color:transparent}
+.box .bt{font-weight:700}
+.box.rec .bt{color:var(--green)} .box.warn .bt{color:var(--warn)} .box.fix .bt{color:var(--red)}
+.tag{display:inline-block; font-size:12px; font-weight:700; letter-spacing:1px; padding:2px 8px; border-radius:4px; vertical-align:middle}
+.tag.tr{background:var(--purple-bg); color:var(--purple)} .tag.ev{background:var(--green-bg); color:var(--green)}
+.tag.fx{background:var(--red-bg); color:var(--red)}
+.eq{font-family:var(--f-mono); background:var(--blue-bg); border-radius:6px; padding:14px 18px; font-size:15px; line-height:1.8; overflow-x:auto; white-space:pre}
+.code{font-family:var(--f-mono); background:var(--code-bg); color:var(--code-ink); border-radius:6px; padding:14px 18px; font-size:14px; line-height:1.7; overflow-x:auto; white-space:pre}
+.code .c{color:var(--code-cm)}
+code{font-family:var(--f-mono); font-size:.9em; background:var(--blue-bg); padding:1px 5px; border-radius:4px}
+.tw{overflow-x:auto; border:1px solid var(--line); border-radius:8px; background:var(--surface)}
+table{border-collapse:collapse; width:100%; min-width:560px; font-size:15px}
+th,td{text-align:left; vertical-align:top; padding:10px 14px; border-bottom:1px solid var(--line)}
+th{background:var(--blue-bg); font-weight:700}
+tr:last-child td{border-bottom:none}
+td:first-child{font-weight:500}
+.need{counter-reset:need; list-style:none; padding:0; display:grid; gap:10px}
+.need li{counter-increment:need; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:12px 16px 12px 48px; position:relative}
+.need li::before{content:counter(need); position:absolute; left:16px; top:12px; font-family:var(--f-mono); color:var(--blue); font-weight:500}
+.need li.q{border-style:dashed}
+.two{display:grid; grid-template-columns:1fr 1fr; gap:16px}
+.two > *{min-width:0}
+@media (max-width:640px){.two{grid-template-columns:1fr} h1{font-size:26px}}
+</style>
+
+<div class="wrap">
+
+<header>
+<p class="meta">Oliver · 2026-11-30 · 與老師討論用（草稿）</p>
+<h1>B 路線：讓 index 學「未來威脅」的 reward 設計</h1>
+<p class="lead muted">目前的 reward 只看過去 5 秒，index 退化成當下威脅 2pᵗ − 1。這份整理怎麼只用現有的 r_φ 和錄好的軌跡，把 reward 改成看未來。</p>
+</header>
+
+<section>
+<h2><span class="n">01</span>需求</h2>
+<ol class="need">
+<li>訓練出能預測<b>未來威脅</b>的 index，不只是當下威脅。</li>
+<li>手上已有 r_φ；訓練時軌跡是錄好的，所以未來的威脅（類似 G）算得出來。</li>
+<li>action 可能影響 UAV 的軌跡：jam 之後可能就沒有後續軌跡，沒 jam 就照原軌跡飛。</li>
+<li>沒必要就不 jam（有耗能），但要能 jam 掉<b>未來威脅最大</b>的 UAV。</li>
+<li>不能讓模型<b>刻意累積威脅</b>（養大了再打）。</li>
+<li class="q">待討論：UAV 被 jam 就廢掉，還是像測試那樣會恢復？訓練需要跟測試一模一樣嗎？會影響 reward 嗎？</li>
+</ol>
+</section>
+
+<section>
+<h2><span class="n">02</span>現況：訓練和測試的 jam 後果不一樣</h2>
+<div class="tw"><table>
+<tr><th style="width:20%"></th><th style="width:40%"><span class="tag tr">訓練</span></th><th style="width:40%"><span class="tag ev">測試</span></th></tr>
+<tr><td>環境</td><td><code>gym_env.DroneJammingEnvironment</code>，1 架 UAV，照錄好的軌跡播放</td><td><code>dynamic_env.DynamicPopulationEnv</code>，起始 32 架，持續有新 UAV 進場</td></tr>
+<tr><td>jam 會不會成功</td><td>一律成功（<code>threat_only</code>）</td><td>物理模型（ctce_efficiency）判斷</td></tr>
+<tr><td>jam 成功後</td><td><b>什麼都不變</b>：不停下、不移除、軌跡照播</td><td>時鐘暫停 5–15 步，再從被 jam 的位置繼續飛；累積 <code>JAMS_TO_BREAK</code> 次才永久移除</td></tr>
+<tr><td>jam 影響什麼</td><td>只影響這一步的 reward（pᵗ 或 1 − pᵗ）</td><td>影響之後的狀態</td></tr>
+</table></div>
+<div class="box warn">
+<p class="bt">論文、程式、主表設定三者不一致</p>
+<ul>
+<li>論文寫 jam 後 UAV「失去移動能力並被移除」（3-env.tex:8、4.1）。</li>
+<li>程式的 jam 後果是可調參數：<code>SURVIVAL_MODE</code>（<code>permanent_kill</code> 或 <code>reactivation_suppression</code>）加 <code>JAMS_TO_BREAK</code>。</li>
+<li>主表入口：tuned 版 <code>JAMS_TO_BREAK=-1</code>（永遠恢復），通用版預設 5，註解卻寫 1。主表實際用哪個，待問同學。</li>
+</ul>
+</div>
+</section>
+
+<section>
+<h2><span class="n">03</span>先決定 jam 的後果：移除還是恢復</h2>
+<p>訓練不需要跟測試一模一樣，但 <b>jam 之後 UAV 怎麼樣必須一致</b>，因為這決定了「jam 一次值多少」，也就是 index 的意義。</p>
+<div class="tw"><table>
+<tr><th style="width:26%">項目</th><th style="width:20%">要跟測試一致？</th><th>原因</th></tr>
+<tr><td>UAV 數量、持續進場</td><td>不用</td><td>Whittle 本來就逐臂（每架 UAV）各自學，推論時用 top-K 組起來</td></tr>
+<tr><td>jam 成功率</td><td>可以不用</td><td>目前交給 allocator；之後可用機率成功加進訓練</td></tr>
+<tr><td><b>jam 之後 UAV 怎麼樣</b></td><td><b>必須一致</b></td><td>決定 reward（設計 1）或轉移（設計 2），也就是 index 學到什麼</td></tr>
+</table></div>
+<div class="box rec">
+<p class="bt">建議：訓練和測試都假設「jam 成功一次就移除」</p>
+<ul>
+<li>跟論文目前的 system model 一致，3-env.tex 那句不用改。</li>
+<li>index 的意義最乾淨：打掉它能省下的全部未來威脅。</li>
+<li>設計 1 的 reward 是精確的，設計 2 只需要 <code>done = True</code>。</li>
+<li>代價：測試要改用 <code>permanent_kill</code> 重跑（<code>run_baseline_grid.sh</code> 已支援）。</li>
+</ul>
+</div>
+<p class="muted">若老師希望保留「會恢復」，請看第 07 節；那種情況下設計 1 不夠用。</p>
+</section>
+
+<section>
+<h2><span class="n">04</span>設計 1（傾向採用）：只改 reward，環境不動</h2>
+<p>訓練環境維持「jam 不改變轉移」，把 jam 之後省下的未來威脅直接算進 jam 的 reward。在「jam 就移除」的假設下，省下的就是從現在到軌跡結束的威脅，不需要另外設 H。</p>
+<div class="eq">r(s,1) = S_t − c        r(s,0) = 0
+
+S_t = Σ_{k ≥ 0} γᵏ · max(p_{t+k} − τ, 0)     沿錄好的軌跡算到結束</div>
+<div class="tw"><table>
+<tr><th style="width:22%">符號</th><th>意義</th></tr>
+<tr><td>p_{t+k}</td><td>第 t+k 步的 r_φ 分數，正規化到 [0, 1]（改用固定正規化，見下）</td></tr>
+<tr><td>γ</td><td>折扣，控制實際看多遠。γ = 0.99 時，100 步後權重 0.37、300 步後 0.05，等於軟性的 H</td></tr>
+<tr><td>τ</td><td>威脅門檻：低於 τ 的步數不計分</td></tr>
+<tr><td>c</td><td>每次 jam 的能耗</td></tr>
+</table></div>
+
+<h3>為什麼這樣設計符合需求</h3>
+<ul>
+<li><b>index 的意義</b>：轉移與動作無關，所以 Q₁ − Q₀ = S_t − c。模型只看得到過去 50 步，學到的是 E[S_t | 過去]，也就是「從過去預測打掉它能省下多少未來威脅」。</li>
+<li><b>不會刻意累積</b>：等待不會讓之後的 reward 變大，每個時刻的決策互相獨立，沒有拖延的誘因。</li>
+<li><b>沒必要就不 jam</b>：c 讓所有 index 一起平移，不改排序，但給了絕對門檻。推論時改成「λ &gt; 0 的 UAV 裡取 top-K」，預算有剩但都不值得打就不打。</li>
+<li><b>實作便宜</b>：每條軌跡先用 r_φ 算出整串 pᵗ，從後往前做折扣累加得到 S_t，查表當 reward。只需改 reward wrapper（程式由同學改）。</li>
+</ul>
+
+<h3>為什麼要加門檻 τ：避免「軌跡越長越危險」</h3>
+<p>pᵗ 是相對分數，普通 UAV 每步也大約 0.5，不是 0。不加門檻時，長時間低威脅會累積贏過短暫高威脅：</p>
+<div class="tw"><table>
+<tr><th style="width:40%">UAV</th><th>不加 τ</th><th>加 τ = 0.5</th></tr>
+<tr><td>A：遠處慢慢晃，pᵗ ≈ 0.4，持續很久</td><td>≈ 0.4 × 63 ≈ <b>25</b>（較危險）</td><td><b>0</b></td></tr>
+<tr><td>B：衝進保護區，pᵗ ≈ 0.9，約 20 步後離開</td><td>≈ 0.9 × 18 ≈ 16</td><td>≈ 0.4 × 18 ≈ <b>7</b>（較危險）</td></tr>
+</table></div>
+<p class="muted">63 和 18 分別是 γ = 0.99 下前 100 步和前 20 步的權重和。數字只是示意。</p>
+<p>加了 τ 之後，沒有威脅的步數貢獻 0；只有真正危險的時段計分，危險越久、越高，S_t 越大。「長時間高威脅比較危險」本身是對的，因為打掉它確實省下比較多。</p>
+
+<h3>其他要處理的細節</h3>
+<ul>
+<li><b>正規化改成固定</b>：用訓練集預先算好的分位數，不再用 running mean/std。reward 加總了未來多步，漂移會被放大。</li>
+<li><b>刪掉 1 − pᵗ</b>：r(s,0) = 0 即可。</li>
+<li><b>軌跡結束代表什麼</b>：如果是 UAV 離開或降落，尾端 S_t 變小是合理的；如果只是錄製截斷，接近截斷點的樣本會被低估，要排除或交給 γ 淡化。待問同學資料怎麼切。</li>
+<li><b>跟 G 的循環論證變小</b>：G 是往後 30 步、無門檻的折扣平均；S_t 是有門檻、到軌跡結束的折扣總和，兩者不再是同一個量。但都用 r_φ，主要論點仍要放在與 r_φ 無關的 T_dwell。</li>
+</ul>
+
+<div class="box warn">
+<p class="bt">缺點：同一段未來威脅會被重複計入</p>
+<p>訓練環境裡 jam 不會讓 UAV 消失，所以第 t 步 jam 拿到 S_t，第 t+1 步還能再 jam 拿到 S_{t+1}，兩次功勞幾乎完全重疊。真實情況下第 t 步打掉之後，第 t+1 步根本沒有這架 UAV。</p>
+<p>影響不大：index 是逐狀態學的，意思是「若它還活著，jam 它值多少」，這個量本身沒錯；測試時已移除的 UAV 也不會再被選。錯的只是跨時間累計的 Q 值沒有物理意義。設計 2 可以解決。</p>
+</div>
+</section>
+
+<section>
+<h2><span class="n">05</span>設計 2：reward 改成承受威脅記負分，環境也讓 jam 有後果</h2>
+<div class="eq">r(s,0) = −pᵗ     不 jam：這一步的威脅由你承受
+r(s,1) = −c      jam：付出能耗 c，這一步的威脅被壓掉</div>
+<ul>
+<li><b>不會刻意累積</b>：拖延的每一步都扣分，越晚 jam 越虧。</li>
+<li><b>沒必要就不 jam</b>：只有能省下的未來威脅大於 c，jam 才划算。</li>
+<li><b>正負號很重要</b>：如果沿用現在的「jam 得 +pᵗ」，又讓 jam 後 UAV 消失，agent 會學到不 jam 或拖到 pᵗ 最高才 jam，因為 jam 之後就拿不到 reward 了。</li>
+</ul>
+
+<h3>為什麼一定要改環境</h3>
+<p>設計 2 的 reward 只有當下，未來威脅靠 Q 的 bootstrap（γ·V(s′)）從「jam 之後會發生什麼」學到。若 jam 後 s′ 不變，算出來 Q₁ − Q₀ = pᵗ − c，又退回只看當下。所以 replay 環境必須反映 jam 的後果，而後果是哪一種，決定 index 學到什麼：</p>
+<div class="tw"><table>
+<tr><th style="width:24%">jam 的後果</th><th style="width:38%">訓練環境怎麼做</th><th>index 學到</th></tr>
+<tr><td>永久移除</td><td>這架 UAV 直接 <code>done</code>，之後價值為 0</td><td>它剩下的全部未來威脅 − c</td></tr>
+<tr><td>暫停後恢復</td><td><b>軌跡凍結</b> D 步，期間不扣分，之後從原位置繼續（對齊測試的 paused clock）</td><td>把它的威脅延後 D 步值多少</td></tr>
+</table></div>
+
+<h3>Q target 必須把補貼 λ 放回去</h3>
+<div class="code"><span class="c"># multi_training/dqn.py:525–585（現況）</span>
+lambda_n = qs.new_zeros(...)            <span class="c"># 補貼放 0</span>
+reward_term = (1-a)*(r_s0 + 0) + a*r_s1
+lambda_target = λ + (Q1 − Q0)           <span class="c"># λ 往 Q1 − Q0 的方向推</span></div>
+<p>λ 有用 Q₁ − Q₀ 更新，但從沒回饋進 Q 的 target。QWI 原本的迴圈是：被動動作拿 λ 當補貼，λ 越大 Q₁ − Q₀ 越小，λ 調到 Q₁ = Q₀ 時就是 Whittle index。</p>
+<div class="two">
+<div class="box">
+<p class="bt">轉移與動作無關（現在、設計 1）</p>
+<p>Q₁ − Q₀ = r₁ − r₀，與 λ 無關。有補貼時停在 λ = r₁ − r₀；沒補貼時 λ 一直漂，但漂速與 r₁ − r₀ 成正比。兩者排序一樣，所以目前沒差。</p>
+</div>
+<div class="box">
+<p class="bt">轉移與動作有關（設計 2）</p>
+<p>V(s′) 包含「之後還能再 jam」。沒有補貼時，Q 以為之後隨時能免費再打，不 jam 的一方變成「下一步再打就好」，index 又退回 ≈ pᵗ − c。補貼替每次 jam 標上價格，index 才代表「值不值得現在用掉一次 jam」。</p>
+</div>
+</div>
+</section>
+
+<section>
+<h2><span class="n">06</span>兩個設計比較</h2>
+<div class="tw"><table>
+<tr><th style="width:22%"></th><th style="width:39%">設計 1</th><th>設計 2</th></tr>
+<tr><td>改什麼</td><td>只改 reward wrapper + 固定正規化</td><td>reward + replay 環境 + dqn.py 補貼</td></tr>
+<tr><td>未來資訊從哪來</td><td>直接寫進 reward（錄好的軌跡往後算）</td><td>Q 的 bootstrap，從轉移學</td></tr>
+<tr><td>index 意義</td><td>E[打掉它省下的未來威脅 | 過去] − c</td><td>真正的 Whittle index</td></tr>
+<tr><td>累積威脅誘因</td><td>無（決策逐步獨立）</td><td>無（拖延扣分）</td></tr>
+<tr><td>jam 就移除</td><td>精確</td><td>精確</td></tr>
+<tr><td>暫停後恢復</td><td>表達不了「之後再打也來得及」</td><td>可以</td></tr>
+<tr><td>工作量</td><td>小</td><td>大</td></tr>
+</table></div>
+<div class="box rec">
+<p class="bt">建議</p>
+<p>採用「jam 就移除」的假設，先做設計 1。若之後要支援「會恢復」，或要拿到嚴格的 Whittle index，再做設計 2。</p>
+</div>
+</section>
+
+<section>
+<h2><span class="n">07</span>如果測試維持「暫停後恢復」</h2>
+<div class="box fix">
+<p class="bt">更正先前的說法</p>
+<p>之前說「暫停後恢復時 H 取暫停長度（約 10 步），S_t 就是這次 jam 壓掉的威脅」，並用 A／B 例子說 H = 30 會多給功勞。這是用「暫停期間 UAV 照樣往前飛、只是沒有威脅」的模型推的，不符合測試環境。</p>
+</div>
+<ul>
+<li>測試環境是<b>時鐘暫停</b>：恢復後從被 jam 的位置繼續，整條剩餘軌跡被往後延 D 步，威脅沒有被抹掉，只是延後。</li>
+<li>一次 jam 的價值大約是 (1 − γᴰ) × 剩下的全部未來威脅，不是「前 D 步的威脅」。</li>
+<li>延後的特性：遠處就 jam 一架正在接近的 UAV，跟等它靠近才 jam，對它抵達時間的影響一樣。該不該現在打，取決於「之後再打也來得及」的選項價值；設計 1 逐步獨立，表達不了，要用設計 2 加補貼。</li>
+<li>在 <code>JAMS_TO_BREAK=-1</code> 下，所有 jam 都只是延後，jam 的價值主要來自讓威脅一直凍結到 episode 結束或 γ 折扣，論文中不好解釋。</li>
+<li><code>JAMS_TO_BREAK=5</code> 時，state 裡沒有「已被 jam 幾次」，要嘛加進觀測、要嘛不模擬。最複雜，不建議。</li>
+</ul>
+</section>
+
+<section>
+<h2><span class="n">08</span>要確認的事</h2>
+<div class="two">
+<div class="box">
+<p class="bt">問老師</p>
+<ul>
+<li>jam 後果統一成「一次就移除」可以嗎？測試需要用 <code>permanent_kill</code> 重跑。</li>
+<li>設計 1 先做、設計 2 視時間，這個順序可以嗎？</li>
+<li>τ 要用什麼定義（domain experts 認定的威脅門檻，或分數分位數）？</li>
+</ul>
+</div>
+<div class="box">
+<p class="bt">問同學</p>
+<ul>
+<li>主表用哪個入口，<code>JAMS_TO_BREAK</code> 實際是 −1、1 還是 5？</li>
+<li>錄好的軌跡結束代表 UAV 離開／降落，還是錄製截斷？</li>
+<li>reward wrapper 改成查表 S_t、正規化改固定，誰來改？</li>
+</ul>
+</div>
+</div>
+<h3>改完後要跑的驗證</h3>
+<ul>
+<li>index 對 S_t 的散布圖與 Spearman 相關：確認模型真的學到未來威脅。</li>
+<li>新增兩個排序 baseline：「直接用 r_φ 排序」（下限）與「用真實 S_t 排序」（oracle 上限）。理想結果是明顯贏前者、接近後者。</li>
+<li>主要論點放在與 r_φ 無關的 T_dwell。</li>
+</ul>
+</section>
+
+</div>

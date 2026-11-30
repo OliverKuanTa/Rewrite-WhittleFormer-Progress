@@ -77,6 +77,17 @@ td:first-child{font-weight:500}
 </header>
 
 <section>
+<h2><span class="n">00</span>背景：讓 reward 對應「未來威脅壓制」的三條路</h2>
+<div class="tw"><table>
+<tr><th style="width:20%">做法</th><th style="width:34%">改什麼</th><th style="width:20%">代價</th><th>index 的意義</th></tr>
+<tr><td>A. 不改，補實驗撐住</td><td>算 pᵗ 和 G 的相關性、補「直接用 r_φ 排序」baseline、強調 T_dwell</td><td>不用重訓</td><td>當下威脅，用實驗證明可當未來的代理</td></tr>
+<tr><td>B. reward 改成未來威脅</td><td>r(s,1) = 沿錄好的軌跡往後 H 步的 r_φ 折扣加總（訓練時軌跡已知，算得出來）</td><td>只改 reward、重訓，不用改環境</td><td>從過去預測未來威脅，即 E[G | 過去]</td></tr>
+<tr><td>C. 讓 jam 在訓練中有後果</td><td>訓練環境照測試那樣暫停被 jam 的 UAV，並把補貼加進 Q target</td><td>改環境＋重訓，工作量最大</td><td>真正的 Whittle index：jam 它能省下多少未來威脅</td></tr>
+</table></div>
+<p>這份整理是 B 路線的展開。下面的<b>設計 1</b>對應 B，並做了兩處修正：加上威脅門檻 τ，而且在「jam 就移除」的假設下算到軌跡結束，不另外設 H。<b>設計 2</b>對應 C，jam 的後果依第 03 節的選擇而定，不一定是暫停。不管選哪一條，A 的實驗（尤其是「直接用 r_φ 排序」baseline）都要補。</p>
+</section>
+
+<section>
 <h2><span class="n">01</span>需求</h2>
 <ol class="need">
 <li>訓練出能預測<b>未來威脅</b>的 index，不只是當下威脅。</li>

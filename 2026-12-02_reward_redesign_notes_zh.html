@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reward 重新設計筆記</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]})"></script>
+<style>
+:root{--bg:#fbfbfd;--card:#fff;--fg:#1d1f24;--muted:#5d6370;--line:#e3e5ea;--accent:#2f5fd0;--warn-bg:#fff4e8;--warn-line:#f0c48f;--code-bg:#eef1f6}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171b;--card:#1d2026;--fg:#e6e8ec;--muted:#a0a6b2;--line:#323741;--accent:#7ea2ff;--warn-bg:#2d2419;--warn-line:#7a5a33;--code-bg:#272b33}}
+:root[data-theme="dark"]{--bg:#15171b;--card:#1d2026;--fg:#e6e8ec;--muted:#a0a6b2;--line:#323741;--accent:#7ea2ff;--warn-bg:#2d2419;--warn-line:#7a5a33;--code-bg:#272b33}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 "Noto Sans TC","Microsoft JhengHei","Segoe UI",system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:40px 16px 64px}
+h1{font-size:1.7rem;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 32px}
+h2{font-size:1.25rem;margin:40px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--accent)}
+h3{font-size:1.05rem;margin:24px 0 8px}
+p,li{margin:6px 0}
+code{font:0.88em "JetBrains Mono",Consolas,monospace;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+.table-wrap{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;background:var(--card);font-size:0.94rem}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--code-bg)}
+.warn{background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:8px;padding:12px 16px;margin:16px 0}
+.warn strong:first-child{display:block;margin-bottom:4px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:12px 0}
+.math{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>Reward 重新設計：討論筆記</h1>
+<p class="sub">2026-12-02</p>
+
+<h2>1. 現況：訓練和測試的 jam 後果不一樣</h2>
+<div class="table-wrap"><table>
+<tr><th></th><th>訓練</th><th>測試</th></tr>
+<tr><td>環境</td><td><code>gym_env.DroneJammingEnvironment</code>，1 架 UAV，照錄好的軌跡播放</td><td><code>dynamic_env.DynamicPopulationEnv</code>，起始 32 架，持續有新 UAV 進場</td></tr>
+<tr><td>jam 是否成功</td><td>一律成功（<code>threat_only</code>）</td><td>由物理模型（<code>ctce_efficiency</code>）判斷</td></tr>
+<tr><td>jam 成功後</td><td>什麼都不變：不暫停、不移除，軌跡照播</td><td>時鐘暫停 5–15 步，再從被 jam 的位置繼續飛；累積 <code>JAMS_TO_BREAK</code> 次才永久移除</td></tr>
+<tr><td>jam 影響什麼</td><td>只影響這一步的 reward（$p_t$ 或 $1-p_t$）</td><td>影響之後所有狀態</td></tr>
+</table></div>
+<div class="warn">
+<strong>論文、程式、主表設定三者不一致</strong>
+<ul>
+<li>論文寫 jam 後 UAV「失去移動能力並被移除」（3-env.tex:8、4.1 節）。</li>
+<li>程式中 jam 的後果是可調參數：<code>SURVIVAL_MODE</code>（<code>permanent_kill</code> 或 <code>reactivation_suppression</code>）加上 <code>JAMS_TO_BREAK</code>。</li>
+<li>主表的啟動腳本：tuned 版用 <code>JAMS_TO_BREAK=-1</code>（永遠會恢復）；通用版預設 5，但註解寫 1。主表實際用哪個設定，待向同學確認。</li>
+</ul>
+</div>
+
+<h2>2. Reward 重新設計</h2>
+<h3>需求</h3>
+<ol>
+<li>訓練出能預測<strong>未來威脅</strong>的 index，而不只是當下威脅。</li>
+<li>手上已有 $r_\phi$；訓練時軌跡是錄好的，所以未來威脅（類似回報 $G$）算得出來。</li>
+<li>action 會影響 UAV 的軌跡：被 jam 之後可能就沒有後續軌跡，沒被 jam 就照原軌跡飛。</li>
+<li>沒必要就不 jam（jam 會耗能），但要能 jam 掉<strong>未來威脅最大</strong>的 UAV。</li>
+<li>不能讓模型有<strong>刻意累積威脅</strong>的誘因（養大了再打）。</li>
+<li>待討論：UAV 被 jam 後是直接廢掉，還是像測試那樣會恢復？訓練需要跟測試一模一樣嗎？會影響 reward 嗎？</li>
+</ol>
+<h3>Jam 後多久恢復？還是永久移除？</h3>
+<ol>
+<li>論文目前寫永久移除。</li>
+<li>程式上已參數化，有 mode 可調。</li>
+<li>Reward 設計可能要依採用的設定而調整。</li>
+<li>為了 generalize 這個問題，把恢復時間設成隨機變數；永久移除就是恢復時間 $\to \infty$ 的極限情形。</li>
+</ol>
+
+<h2>3. Design 1</h2>
+<div class="box math">
+$$r(s,1) = G_t - c, \qquad r(s,0) = 0, \qquad G_t = \sum_{\ell=0}^{H-1} \gamma^{\ell}\, r_\phi\!\left(\mathcal{H}_i^{\,t+\ell}\right)$$
+</div>
+<h3>H 該怎麼定？</h3>
+<p><strong>(a) 暫停後恢復：H 取暫停長度。</strong></p>
+<p>測試環境（<code>dynamic_env.py:631–648</code>）中，被 jam 成功的 UAV 會停 5–15 步，再從中斷處繼續飛。所以一次 jam 擋掉的，大約只有接下來 10 步左右的威脅。若 $H = 30$，第 11–30 步也會算成這次 jam 的功勞；但那段時間 UAV 已恢復飛行，威脅照樣發生，等於多給了功勞。</p>
+<p>舉例：同一時刻比較兩架 UAV。</p>
+<div class="table-wrap"><table>
+<tr><th>UAV</th><th>接下來 10 步威脅</th><th>第 11–30 步威脅</th><th>$H=30$ 的功勞</th><th>$H=10$ 的功勞</th></tr>
+<tr><td>A：還很遠，但正高速衝過來</td><td>低</td><td>很高</td><td>高</td><td>低</td></tr>
+<tr><td>B：現在就在保護區附近</td><td>高</td><td>中</td><td>中</td><td>高</td></tr>
+</table></div>
+<ul>
+<li>$H = 30$ 會叫你現在去 jam A。但 A 停 10 步後照樣衝進來，你只是把它的威脅往後推了一點，B 的威脅卻完全沒擋。</li>
+<li>$H = 10$ 會叫你現在 jam B，等 A 真的接近、威脅升高時再 jam A，那次暫停才擋得到 A 最危險的時段。</li>
+</ul>
+<p>所以 H 太長，會讓模型偏好打「未來才危險」的 UAV，但暫停根本擋不到那麼遠。</p>
+<div class="warn">
+<strong>補充</strong>
+「從中斷處繼續飛」代表威脅其實是<strong>被延後，而不是被抹掉</strong>。所以 H = 暫停長度只是近似，意思是「這段時間內少掉的威脅」。要做到精確，就得用 Design 2，讓環境真的模擬暫停，由 $Q$ 自己算出延後的價值。
+</div>
+<p><strong>(b) 永久移除：H 取到軌跡結束。</strong></p>
+<p>若設定是 <code>permanent_kill</code>，或累積成功次數達到 <code>JAMS_TO_BREAK</code>，UAV 被打掉後就不會再回來，之後所有的威脅都被擋掉了，所以 H 應該一路算到軌跡結束。要限制長度的話，就取一個夠長的 H，再靠 $\gamma$ 讓太遠的部分變小。</p>
+<p>因此要先跟同學確認主實驗用哪個設定，H 才定得下來。</p>
+
+<h2>4. Design 2</h2>
+<div class="box math">
+$$r(s,0) = -\,r_\phi(\mathcal{H}) \ \text{ 或 } \ -p_t \ \ (\text{後者用於 normalize}), \qquad r(s,1) = -c$$
+</div>
+<p>$\Rightarrow$ 拖延不 jam 會有成本。</p>
+
+<h2>5. 下一步</h2>
+<ul>
+<li><strong>Design 3：</strong>處理恢復時間是隨機的情形，用來 generalize「jam 後多久恢復？還是永久移除？」這個問題。</li>
+<li><strong>重新檢視 $Q_1 - Q_0$：</strong>想想它在 Design 1 與 Design 2 中的含意，是否真的符合我們的需求。</li>
+</ul>
+</main>
+</body>
+</html>

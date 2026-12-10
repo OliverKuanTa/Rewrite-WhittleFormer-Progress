@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whittle Index 修改說明</title>
+<style>
+:root{--bg:#fbfbfd;--card:#fff;--fg:#1d1f24;--muted:#5d6370;--line:#e3e5ea;--accent:#2f5fd0;--warn-bg:#fff4e8;--warn-line:#f0c48f;--bad-bg:#fdeeee;--bad-line:#eab0b0;--ok-bg:#eaf6ee;--ok-line:#a8d5b5;--code-bg:#eef1f6;--pre-bg:#f4f6fa}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171b;--card:#1d2026;--fg:#e6e8ec;--muted:#a0a6b2;--line:#323741;--accent:#7ea2ff;--warn-bg:#2d2419;--warn-line:#7a5a33;--bad-bg:#2e1c1d;--bad-line:#7a3a3d;--ok-bg:#18291e;--ok-line:#3d6b4a;--code-bg:#272b33;--pre-bg:#1a1d22}}
+:root[data-theme="dark"]{--bg:#15171b;--card:#1d2026;--fg:#e6e8ec;--muted:#a0a6b2;--line:#323741;--accent:#7ea2ff;--warn-bg:#2d2419;--warn-line:#7a5a33;--bad-bg:#2e1c1d;--bad-line:#7a3a3d;--ok-bg:#18291e;--ok-line:#3d6b4a;--code-bg:#272b33;--pre-bg:#1a1d22}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 "Noto Sans TC","Microsoft JhengHei","Segoe UI",system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:40px 16px 64px}
+h1{font-size:1.7rem;margin:0 0 6px}
+.sub{color:var(--muted);margin:0 0 8px}
+h2{font-size:1.25rem;margin:44px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--accent)}
+h3{font-size:1.05rem;margin:24px 0 8px}
+p,li{margin:6px 0}
+code{font:0.86em "JetBrains Mono",Consolas,monospace;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+pre{background:var(--pre-bg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto;margin:10px 0}
+pre code{background:none;padding:0;font-size:0.85rem;line-height:1.55}
+.table-wrap{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;background:var(--card);font-size:0.93rem}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--code-bg)}
+.box{border-radius:8px;padding:12px 16px;margin:16px 0;border:1px solid}
+.box strong.t{display:block;margin-bottom:4px}
+.note{background:var(--card);border-color:var(--line)}
+.warn{background:var(--warn-bg);border-color:var(--warn-line)}
+.bad{background:var(--bad-bg);border-color:var(--bad-line)}
+.ok{background:var(--ok-bg);border-color:var(--ok-line)}
+.find{color:var(--muted);font-size:0.92rem;margin-top:14px}
+nav.toc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 16px;margin:20px 0}
+nav.toc ol{margin:4px 0;padding-left:22px}
+nav.toc a{color:var(--accent);text-decoration:none}
+.tag{display:inline-block;font-size:0.78rem;padding:0 8px;border-radius:10px;border:1px solid var(--line);color:var(--muted);margin-left:6px;vertical-align:middle}
+</style>
+</head>
+<body>
+<main>
+<h1>修改說明：讓 Whittle index 學到「未來威脅」</h1>
+<p class="sub">可用 AI 助手閱讀。</p>
+<div class="box warn"><strong class="t">版本提醒</strong>
+你手上的程式版本不一定和這份說明完全相同。行號只是參考，請用每節最後的「定位方式」（函式名稱和搜尋關鍵字）找到對應的程式碼，再對照描述的行為確認。
+</div>
+
+<nav class="toc"><strong>目錄</strong>
+<ol start="0">
+<li><a href="#s0">一句話總結</a></li>
+<li><a href="#s1">Whittle index 和 Q₁、Q₀</a> <span class="tag">理論</span></li>
+<li><a href="#s2">為什麼 QWI 可以近似 Whittle index</a> <span class="tag">理論</span></li>
+<li><a href="#s3">Index 是 λ，不是 Q₁ − Q₀</a> <span class="tag">理論</span></li>
+<li><a href="#s4">修正前和修正後的 reward</a></li>
+<li><a href="#s5">Reward 在哪裡、怎麼改</a> <span class="tag">程式</span></li>
+<li><a href="#s6">讓 UAV 被 jam 後真的消失：環境怎麼改</a> <span class="tag">程式</span></li>
+<li><a href="#s7">λ 為什麼等於 0、怎麼修</a> <span class="tag">程式</span></li>
+<li><a href="#s8">改完之後怎麼驗證</a></li>
+<li><a href="#s9">不要做的事</a></li>
+<li><a href="#s10">修改清單</a></li>
+</ol></nav>
+
+<h2 id="s0">0. 一句話總結</h2>
+<p>目前學到的 index 只反映<strong>當下</strong>的威脅 p，原因有兩個：</p>
+<ol>
+<li><strong>環境</strong>：訓練時 jam 不會造成任何後果，所以 Q 裡的未來項在 Q₁ − Q₀ 中互相抵銷。</li>
+<li><strong>程式</strong>：補貼 λ 沒有加進 Q 的 target，所以 λ 的更新沒有收斂點。</li>
+</ol>
+<div class="box ok">要修好必須<strong>同時做三件事</strong>：讓 jam 在環境中真的有後果、把 reward 平移成扣分的形式、把 λ 加進 Q target。</div>
+
+<h2 id="s1">1. Whittle index 和 Q₁、Q₀</h2>
+<h3>問題本身：RMAB</h3>
+<ul>
+<li>有 N 架 UAV（N 支 arm），每一步最多只能 jam K 架。</li>
+<li>「最多 K 架」這個限制把所有 arm 綁在一起，直接求解太難。</li>
+</ul>
+<h3>Whittle 的做法：把限制換成價格</h3>
+<p>不直接限制 jam 的數量，而是規定：<strong>某架 UAV 這一步不 jam，就給它補貼 λ</strong>。這樣每支 arm 可以各自獨立計算：</p>
+<pre><code>Q_λ(s,0) = r(s,0) + λ + γ·E[V_λ(s'_0)]     # 不 jam：領補貼 λ
+Q_λ(s,1) = r(s,1)     + γ·E[V_λ(s'_1)]     # jam
+V_λ(s)   = max{ Q_λ(s,0), Q_λ(s,1) }       # 之後也照最好的方式做，所以 V 裡也含有 λ</code></pre>
+<h3>Whittle index 的定義</h3>
+<p>令 <code>D(s,λ) = Q_λ(s,1) − Q_λ(s,0)</code>。λ 越大，不 jam 越划算，所以 D 隨 λ 遞減。這個性質稱為 indexability。</p>
+<div class="box note"><strong>Whittle index W(s) 就是讓 D(s,λ) = 0 的那個 λ。</strong>直覺上：要給多少補貼，你才願意放著這架 UAV 不打。</div>
+<p>執行時，每一步選 W(s) 最大的 K 架來 jam。</p>
+
+<h2 id="s2">2. 為什麼 QWI 可以近似 Whittle index</h2>
+<p>環境的轉移機率未知，所以 QWI（Q-learning Whittle Index）用兩個不同速度的更新，一邊學一邊找根：</p>
+<div class="table-wrap"><table>
+<tr><th>速度</th><th>做什麼</th></tr>
+<tr><td>快</td><td>固定 λ，用 Q-learning 學 Q_λ(s,0) 和 Q_λ(s,1)</td></tr>
+<tr><td>慢（λ 的學習率遠小於 Q）</td><td><code>λ ← λ + β·(Q₁ − Q₀)</code></td></tr>
+</table></div>
+<ul>
+<li>因為 λ 更新得很慢，每次 λ 更新時，Q 都可以視為已經在當下的 λ 收斂。</li>
+<li>所以 λ 的更新就是對 <code>D(s,λ) = 0</code> 做隨機近似（Robbins–Monro）找根：
+<ul>
+<li>Q₁ &gt; Q₀：補貼不夠，λ 往上調。</li>
+<li>Q₁ &lt; Q₀：補貼太多，λ 往下調。</li>
+</ul></li>
+<li>D 隨 λ 單調遞減，所以 λ 會收斂到唯一的根 W(s)。</li>
+</ul>
+<div class="box note"><strong class="t">已知的近似</strong>理論上計算 W(s̄) 時，之後每一步都要用同一個 λ(s̄)。神經網路版本則在每個狀態代入 λθ(當下狀態)，這是實作上的近似，論文第 4 節有說明。</div>
+
+<h2 id="s3">3. Index 是 λ，不是 Q₁ − Q₀</h2>
+<ul>
+<li><strong>Index 是補貼 λ</strong>，也就是網路第 3 個輸出 <code>λθ(s)</code>。</li>
+<li><strong>Q₁ − Q₀ 是 λ 該往哪個方向調的訊號</strong>，收斂時應該要是 0，所以<strong>不能拿它當 index</strong>。</li>
+</ul>
+<h3>為什麼以前容易搞混</h3>
+<p>在現在的訓練環境中，jam 不會改變下一個狀態，也就是 s'₁ = s'₀，所以：</p>
+<pre><code>D(s,λ) = r(s,1) − r(s,0) − λ = (2p − 1) − λ     →  W(s) = 2p − 1</code></pre>
+<p>只有在這種情況下，λ = 0 時的 Q₁ − Q₀ 才會剛好等於 W(s)。一旦 jam 會改變之後的狀態，D 就不再是「常數減 λ」，<strong>一定要用找根的方式求 index</strong>。</p>
+
+<h2 id="s4">4. 修正前和修正後的 reward</h2>
+<p>訓練中，reward 有兩個來源：</p>
+<h3>(a) RLAIF reward（使用 r_φ，主要實驗用這個）</h3>
+<div class="table-wrap"><table>
+<tr><th></th><th>jam (a=1)</th><th>不 jam (a=0)</th><th>r₁ − r₀</th></tr>
+<tr><td>修正前</td><td><code>p</code></td><td><code>1 − p</code></td><td>2p − 1</td></tr>
+<tr><td>修正後</td><td><code>−(1 − p)</code></td><td><code>−p</code></td><td>2p − 1（不變）</td></tr>
+</table></div>
+<ul>
+<li>修正後就是把兩個值都<strong>減 1</strong>，<strong>不是加負號</strong>。直接加負號會讓 r₁ − r₀ 變成 1 − 2p，偏好反過來，變成越危險越不打。</li>
+<li>減 1 不改變單步的偏好，只改變「UAV 活著」這件事的正負號：
+<ul>
+<li>修正前每一步都是正分，UAV 活著就是得分來源。jam 讓它消失 = 失去之後的分數，模型會<strong>避免 jam</strong>，而且剩下的軌跡越長越不想打。</li>
+<li>修正後每一步都是扣分，UAV 活著就是代價。jam 讓它消失 = 不用再付之後的代價，<strong>威脅越大的越值得打</strong>。</li>
+</ul></li>
+<li>修正後的解讀：不 jam 要付出這一步的威脅 p；jam 要付出浪費的程度 1 − p。</li>
+</ul>
+<h3>(b) 環境內建的 reward（不用 RLAIF 時才會用到）</h3>
+<div class="table-wrap"><table>
+<tr><th></th><th>jam</th><th>不 jam</th></tr>
+<tr><td>修正前</td><td><code>10·T − 1</code></td><td><code>−10·T</code></td></tr>
+<tr><td>建議修正後</td><td><code>−jam_cost</code>（例如 −1）</td><td><code>−10·T</code></td></tr>
+</table></div>
+<p>修正前的 jam reward 是正的，而且隨威脅 T 變大。在 jam 會移除 UAV 的環境中，「等它更危險再打」反而能拿更多分，未來威脅高的 UAV 的 index 會被壓低，產生養大再打的誘因。改成只有 jam 成本即可。</p>
+
+<h3>改完之後的 Q 和 index（以 jam 即移除、用 (a) 修正後的 reward 為例）</h3>
+<pre><code>Q_λ(s,1) = −(1 − p)                          # jam 後軌跡結束，沒有未來項
+Q_λ(s,0) = −p + λ + γ·V_λ(s')
+D(s,λ)   = (2p − 1) − λ − γ·V_λ(s')          # W(s) 是 D = 0 的根</code></pre>
+<p><code>−γ·V_λ(s')</code> 就是「這架 UAV 留下來，之後還會造成多少代價」，未來威脅越高，這一項越大，index 就越高。加了 λ 之後 V_λ 的正負號不固定，請寫成 <code>−γV</code>，不要寫成絕對值。</p>
+
+<h3>小例子，可以拿來當單元測試</h3>
+<p>取 γ = 1、jam 即移除、用修正後的 reward。兩架 UAV 現在的 p 都是 0.5，下一步之後軌跡就結束。</p>
+<div class="table-wrap"><table>
+<tr><th></th><th>UAV 甲</th><th>UAV 乙</th></tr>
+<tr><td>下一步的 p'</td><td>0.9</td><td>0.1</td></tr>
+<tr><td>V_λ(s') = max{−(1−p'), −p'+λ}</td><td>max{−0.1, λ−0.9}</td><td>max{−0.9, λ−0.1}</td></tr>
+<tr><td>D(s,λ)</td><td>0.1 − λ</td><td>0.1 − 2λ</td></tr>
+<tr><td><strong>W(s)</strong></td><td><strong>0.1</strong></td><td><strong>0.05</strong></td></tr>
+<tr><td>只看當下的 2p − 1</td><td>0</td><td>0</td></tr>
+</table></div>
+<p>兩架當下的威脅一樣，但正確的 index 會因為甲之後更危險而排在乙前面。</p>
+
+<h2 id="s5">5. Reward 在哪裡、怎麼改</h2>
+<h3>5-1. RLAIF reward</h3>
+<ul>
+<li><strong>位置</strong>：<code>multi_training/reward.py</code>，<code>RLAIFRewardWrapper.compute_reward()</code> 中的這一行（約第 191 行）：</li>
+</ul>
+<pre><code>reward = threat_normalized if action &gt; 0 else (1.0 - threat_normalized)</code></pre>
+<ul>
+<li><strong>修改</strong>，建議加一個設定旗標，以便保留舊行為做對照：</li>
+</ul>
+<pre><code>if self.cost_form:   # 新增的設定，例如 reward_form: "cost"
+    reward = -(1.0 - threat_normalized) if action &gt; 0 else -threat_normalized
+else:
+    reward = threat_normalized if action &gt; 0 else (1.0 - threat_normalized)</code></pre>
+<ul>
+<li><strong>呼叫路徑</strong>：<code>multi_training/base.py</code> 的 <code>collect_rollouts()</code> 呼叫 <code>self.compute_reward(state, action, env_reward)</code>（約第 499 行），再轉給 wrapper 計算。</li>
+<li><strong>注意</strong>：<code>action</code> 傳進來時可能是陣列。請確認 <code>action &gt; 0</code> 的結果是單一布林值；<code>random_dqn_baseline.py</code> 傳的是 <code>int(action.sum())</code>。</li>
+</ul>
+<h3>5-2. 環境內建 reward（非 RLAIF）</h3>
+<ul>
+<li><strong>位置</strong>：<code>jammer_env/gym_env.py</code> 的 <code>step()</code>（約第 305–307 行）：</li>
+</ul>
+<pre><code>rew_0 = -threat_normalized * 10.0
+rew_1 = (threat_normalized - 0.1) * 10.0
+jam_cost = 0.1 * 10.0</code></pre>
+<ul>
+<li><strong>修改</strong>：在新的模式下改成 <code>rew_1 = -jam_cost</code>。<code>physics</code> 模式中 jam 失敗時的 <code>rew_0 - jam_cost</code> 維持不變。</li>
+</ul>
+<p class="find"><strong>定位方式</strong>：搜尋 <code>1.0 - threat_normalized</code>、<code>def compute_reward</code>、<code>rew_1 =</code>。</p>
+
+<h2 id="s6">6. 讓 UAV 被 jam 後真的消失：環境怎麼改</h2>
+<h3>現況</h3>
+<ul>
+<li>訓練環境 <code>jammer_env/gym_env.py</code> 中，jam 只影響當下那一步的 reward。軌跡照常播放，不會暫停也不會移除。</li>
+<li>測試環境 <code>jammer_env/dynamic_env.py</code> 已經支援 jam 的後果，透過設定 <code>permanent_kill</code>、<code>jams_to_break</code>、<code>reactivate_delay_steps</code> 控制（約第 55–84 行和第 631–668 行），<strong>不需要修改程式</strong>。</li>
+<li>訓練時每個 episode 只取第一架 UAV（<code>collect_rollouts()</code> 中的 <code>state[0]</code>、<code>next_state[0]</code>），也就是一支 arm。</li>
+</ul>
+
+<h3>建議先做：jam 成功就結束（kill-on-first-jam）</h3>
+<p>論文目前的寫法就是 jam 後移除，這個版本最簡單。</p>
+<p><strong>(1) 環境：<code>gym_env.py</code> 的 <code>step()</code></strong></p>
+<ul>
+<li>新增設定，例如 <code>jam_terminates: true</code>，預設 false 以保持舊行為可重現。</li>
+<li>在計算 <code>jammed</code> 之後，加上：</li>
+</ul>
+<pre><code>done = self._is_done() or (self.jam_terminates and any_jammed)
+info["terminated_by_jam"] = bool(self.jam_terminates and any_jammed)</code></pre>
+<ul>
+<li>目前 <code>done = self._is_done()</code>（約第 338 行），只依時間上限判斷。</li>
+<li>這一步的 reward 照常計算，是 jam 那一步的 r(s,1)。</li>
+</ul>
+<p><strong>(2) 收集資料：<code>base.py</code> 的 <code>collect_rollouts()</code></strong></p>
+<div class="box bad"><strong class="t">非常重要</strong>
+目前所有 config 的 <code>drop_last: true</code>。第 494 行 <code>if not ((done or truncated) and self.drop_last)</code> 會<strong>丟掉最後一筆 transition</strong>，也就會把 jam 那一筆整個丟掉，Q₁ 就永遠學不到。
+</div>
+<ul>
+<li>修改：因 jam 而結束的那一筆一定要存進 buffer，並標記 <code>done=True</code>。只有在時間到才結束的那一筆，才依原本的 <code>drop_last</code> 規則處理。</li>
+<li>如果是 <code>a3c_dqn.py</code> 的 worker，第 270 行有同樣的邏輯，要一併修改。</li>
+</ul>
+<p><strong>(3) Q target：<code>dqn.py</code> 要使用 done</strong></p>
+<ul>
+<li>目前 <code>_q_trajectory_pass()</code> 雖然收到 <code>dones</code>，但 <code>_compute_targets()</code> <strong>完全沒有使用</strong>。現在沒有出問題，只是因為 <code>drop_last</code> 讓 <code>done=True</code> 的資料從來沒有進到 buffer。</li>
+<li>修改：<code>max_next_q = max_next_q * (1 - batch_dones)</code>。程式碼見<a href="#s7">第 7 節</a>。</li>
+</ul>
+<p><strong>(4) 測試環境要和訓練一致</strong></p>
+<ul>
+<li>測試的設定要改成 <code>permanent_kill: true</code>。例如 <code>config_main_critical_tuned.yml</code> 目前是 <code>false</code>，主表腳本的 <code>SURVIVAL_MODE</code> 預設是 <code>reactivation_suppression</code>。</li>
+<li>訓練和測試只需要「jam 的後果」一致。UAV 數量、進場方式、jam 的成功率可以不同。</li>
+</ul>
+
+<h3>之後再做：暫停 D 步再恢復（可以留到第二階段）</h3>
+<ul>
+<li>測試環境的暫停是「時鐘暫停，之後從原位置繼續飛」，所以威脅是<strong>被延後</strong>，不是被消除。</li>
+<li>訓練環境要模擬這個行為，需要讓每架 UAV 有自己的時鐘偏移量。目前 <code>_get_drone_pos_and_speed()</code> 用的是全域的 <code>current_time_s</code>。</li>
+<li>建議把暫停期間合併成<strong>一筆巨集 transition</strong>：<code>(s, a=1, r, s_恢復後, 折扣 γ^(D+1))</code>，暫停期間的 reward 為 0。這需要 buffer 和 target 支援每筆 transition 有不同的折扣。<strong>不要</strong>在暫停期間存入強制 a=0 的 transition，那樣會污染 Q₀。</li>
+<li>另一個做法是把恢復時間設成隨機變數；永久移除就是恢復時間趨近無限大的特例。</li>
+</ul>
+<p class="find"><strong>定位方式</strong>：搜尋 <code>def _is_done</code>、<code>drop_last</code>、<code>buffer.add(</code>、<code>def _compute_targets</code>、<code>permanent_kill</code>。</p>
+
+<h2 id="s7">7. 為什麼現在 λ 等於 0、怎麼修，以及只改環境為什麼不夠</h2>
+<h3>問題在哪裡</h3>
+<p><code>multi_training/dqn.py</code> 的 <code>_compute_targets()</code>，約第 525–547 行：</p>
+<pre><code>lambda_n = qs.new_zeros(qs.shape[0], 1)  # placeholder, not used for r_s1
+reward_term = (1 - batch_actions) * (r_s0 + lambda_n.detach().reshape(-1)) + batch_actions * r_s1</code></pre>
+<p><code>lambda_n</code> 被寫死為 0，所以 Q 學到的永遠是 λ = 0 時的 Q。</p>
+<p>λ 的更新在 <code>_update_lambda()</code>（約第 549–585 行）：</p>
+<pre><code>lambda_targets = lambda_values.detach() + (qs[:, 1].detach() - qs[:, 0].detach())</code></pre>
+<p>更新本身是對的，但 Q 不會隨 λ 改變，所以 Q₁ − Q₀ 不會被推向 0。結果 λ 會沿著 Q₁ − Q₀ 的方向<strong>一直漂移，沒有收斂點</strong>，數值大小取決於訓練了多久。</p>
+
+<h3>只改環境會自己好嗎？不會</h3>
+<ul>
+<li>改完環境後，λ = 0 時的 <code>Q₁ − Q₀</code> 確實會包含未來項，但它<strong>不是</strong> Whittle index，因為 D 已經不是「常數減 λ」。</li>
+<li>沒有補貼時，Q 會以為之後隨時可以免費再 jam。用修正後的 reward，<code>V(s') ≥ −(1 − p')</code>，未來威脅最多只算到「下一步再打的成本」，index 幾乎看不到未來。</li>
+<li>λ 仍然沒有收斂點，還是會一直漂移。</li>
+<li>所以<strong>補貼一定要另外修</strong>。</li>
+</ul>
+
+<h3>修改方式</h3>
+<p>在 <code>_q_trajectory_pass()</code> 中，把 λ 和 done 傳進去：</p>
+<pre><code>batch_dones = torch.tensor(dones[start_idx:end_idx], device=self.device).reshape(-1).float()
+
+qs, lambda_n = self._forward_networks(state_ctx_list)
+reward_term, max_next_q = self._compute_targets(
+    batch_actions, batch_rewards, batch_dones, next_state_ctx_list, qs, lambda_n
+)
+state_values = qs.gather(1, batch_actions.reshape(-1, 1)).squeeze(1)
+value_targets = reward_term + self.gamma * max_next_q</code></pre>
+<p><code>_compute_targets()</code> 改成：</p>
+<pre><code>def _compute_targets(self, batch_actions, batch_rewards, batch_dones,
+                     next_state_ctx_list, qs, lambda_n):
+    # batch_rewards 已經是實際採取的動作所得到的 reward
+    subsidy = lambda_n.detach().reshape(-1)          # 用目前狀態的 λθ(s)，必須 detach
+    reward_term = batch_rewards + (1 - batch_actions).float() * subsidy
+
+    with torch.no_grad():
+        target_qs = self.target_network(next_state_ctx_list).reshape(-1, 3)[:, :2]
+        if self.ddqn:
+            # Double DQN：用 online 網路在「下一個狀態」選動作
+            online_next = self.nn(next_state_ctx_list).reshape(-1, 3)[:, :2]
+            a_star = online_next.argmax(dim=1, keepdim=True)
+            max_next_q = target_qs.gather(1, a_star).squeeze(1)
+        else:
+            max_next_q = target_qs.max(dim=1)[0]
+        max_next_q = max_next_q * (1.0 - batch_dones)  # jam 移除後不 bootstrap
+
+    return reward_term, max_next_q</code></pre>
+<p>修改重點：</p>
+<ol>
+<li><strong>補貼加在 a=0 的 reward 上</strong>，使用 detach 後的 <code>λθ(s)</code>。λ 只透過 <code>_update_lambda()</code> 更新，Q 的 loss 不更新 λ。</li>
+<li><strong>加上 <code>(1 − done)</code></strong>：jam 移除後就沒有未來項。</li>
+<li><strong>順帶修正 DDQN</strong>：原本第 540 行用 <code>qs.argmax</code>，那是<strong>目前狀態</strong>的 online Q，應該改成<strong>下一個狀態</strong>的 online Q 來選動作。</li>
+<li><strong>維持兩段式時間尺度</strong>：λ 的學習率要遠小於 Q 的學習率。目前 <code>lambda_lr: 1e-5</code>、<code>lambda_update_interval: 4</code>，可以沿用。</li>
+<li>目前 <code>lambda_optimizer</code> 會更新整個網路的參數，包含共用的主幹。這可以先不動，但如果 λ 不穩定，可以考慮只讓 λ 的 loss 更新 λ head。</li>
+<li><code>_update_lambda()</code> 不需要修改。</li>
+</ol>
+<p class="find"><strong>定位方式</strong>：搜尋 <code>placeholder, not used</code>、<code>def _compute_targets</code>、<code>lambda_targets</code>、<code>argmax_next_action</code>。</p>
+
+<h2 id="s8">8. 改完之後怎麼驗證</h2>
+<ol>
+<li><strong>單元測試</strong>：用<a href="#s4">第 4 節</a>的小例子做一個 tabular 版本，確認算出的 W 是 0.1 和 0.05。</li>
+<li><strong>訓練曲線</strong>：
+<ul>
+<li>Q₁ − Q₀ 的平均值應該逐漸趨近 0。</li>
+<li>λ 應該趨於穩定，不再隨訓練時間單調漂移。</li>
+<li>修正前，λ 會持續漂移。</li>
+</ul></li>
+<li><strong>是否有學到未來</strong>：<code>multi_training/reward.py</code> 的 <code>ThreatMetricTracker</code> 已經提供 <code>disc_return_ndcg_at_k</code>，它以折扣後的未來威脅作為標準答案。修正後這個指標應該要比修正前好，並且和「直接用 r_φ 排序」的 baseline 比較。</li>
+<li><strong>測試設定</strong>：測試環境使用 <code>permanent_kill: true</code>，和訓練的 jam 即移除一致。</li>
+</ol>
+
+<h2 id="s9">9. 不要做的事</h2>
+<div class="box bad">
+<ul>
+<li>不要把 <code>Q₁ − Q₀</code> 當成 index 輸出。Index 是 <code>λθ(s)</code>。</li>
+<li>不要把 reward 直接加負號，要<strong>減 1</strong>。</li>
+<li>不要讓 <code>drop_last</code> 丟掉因 jam 而結束的那一筆 transition。</li>
+<li>不要在暫停期間存入強制 a=0 的 transition。</li>
+<li>只改環境、不修補貼是不夠的。三件事要一起做：環境、reward、補貼。</li>
+</ul>
+</div>
+
+<h2 id="s10">10. 修改清單</h2>
+<div class="table-wrap"><table>
+<tr><th>#</th><th>檔案和函式</th><th>修改內容</th><th>必要性</th></tr>
+<tr><td>1</td><td><code>multi_training/reward.py</code> · <code>RLAIFRewardWrapper.compute_reward</code></td><td>改成 <code>−(1−p)</code> 和 <code>−p</code>，用設定旗標切換</td><td>必要</td></tr>
+<tr><td>2</td><td><code>jammer_env/gym_env.py</code> · <code>step</code></td><td>新增 <code>jam_terminates</code>，jam 成功時 <code>done=True</code></td><td>必要</td></tr>
+<tr><td>3</td><td><code>jammer_env/gym_env.py</code> · <code>step</code></td><td>非 RLAIF 時 <code>rew_1 = −jam_cost</code></td><td>有用到才需要</td></tr>
+<tr><td>4</td><td><code>multi_training/base.py</code> · <code>collect_rollouts</code>（還有 <code>a3c_dqn.py</code>）</td><td>因 jam 結束的 transition 不受 <code>drop_last</code> 影響</td><td>必要</td></tr>
+<tr><td>5</td><td><code>multi_training/dqn.py</code> · <code>_q_trajectory_pass</code> 和 <code>_compute_targets</code></td><td>加入補貼 λθ(s)、<code>(1 − done)</code>，修正 DDQN 的 argmax</td><td>必要</td></tr>
+<tr><td>6</td><td>測試設定（例如 <code>config_main_critical_tuned.yml</code>、主表腳本）</td><td><code>permanent_kill: true</code></td><td>必要（和訓練一致）</td></tr>
+<tr><td>7</td><td>暫停後恢復的版本</td><td>巨集 transition 加上每筆不同的折扣</td><td>第二階段</td></tr>
+</table></div>
+</main>
+</body>
+</html>

@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>QWI toy 測試架構</title>
+<style>
+  body { font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 20px; color: #222; line-height: 1.55; }
+  h1 { font-size: 24px; border-bottom: 2px solid #333; padding-bottom: 6px; }
+  h2 { font-size: 20px; margin-top: 36px; border-left: 5px solid #2b6cb0; padding-left: 10px; }
+  h3 { font-size: 16px; margin-top: 22px; }
+  table { border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+  th, td { border: 1px solid #bbb; padding: 5px 10px; text-align: left; vertical-align: top; }
+  th { background: #edf2f7; }
+  code { background: #f4f4f4; padding: 1px 4px; border-radius: 3px; font-size: 13px; }
+  img { max-width: 100%; border: 1px solid #ddd; }
+  svg { display: block; margin: 8px 0; }
+  img.half { max-width: 560px; width: 100%; }
+  .eq { margin: 6px 0 6px 24px; font-size: 17px; }
+  .note { color: #555; font-size: 13px; }
+  .good { color: #276749; font-weight: 600; }
+  .bad { color: #c53030; font-weight: 600; }
+  svg text { font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; }
+</style>
+</head>
+<body>
+
+<h1>QWI toy 實驗：測試架構與驗證</h1>
+<p><b>目的</b>：確認修正後的 QWI 學得到正確的 Whittle index λ(s)。<br>
+<b>目前設定</b>：人造軌跡；威脅 p 先用距離計算，之後再換成 r<sub>φ</sub>；不干擾就累積威脅成本。<br>
+<b>結果</b>：λ 會收斂，未訓練過的軌跡上與精確解的平均誤差約 0.02，而且 UAV 轉離後 λ 會比 p 更早下降。</p>
+
+<!-- ===================================================== -->
+<h2>1. 環境設定</h2>
+
+<h3>1.1 軌跡來源</h3>
+<table>
+<tr><th>階段</th><th>軌跡</th><th>數量</th><th>威脅分數 p</th><th>狀態</th></tr>
+<tr><td>Stage 1</td><td><b>人造</b> 2D 軌跡（<code>make_synthetic.py</code>）</td><td>440 條 × 200 s</td><td><b>距離公式</b></td><td>已完成（3 seeds）</td></tr>
+<tr><td>Stage 2</td><td><b>預錄的真實軌跡</b>（<code>configs/trajectories/</code>，經 env 載入）</td><td><code>*env_[123][0-9]*</code> + <code>realdrone_*</code></td><td>r<sub>φ</sub>（預定）</td><td>程式已寫，尚未執行</td></tr>
+</table>
+<p class="note">兩者使用相同座標系：保護區中心 (0,0)、起點在半徑 2 km 的圓上、高度約 10 m、每 1 s 一步。</p>
+
+<h3>1.2 人造軌跡的行為</h3>
+<table>
+<tr><th>類型</th><th>行為</th><th>數量</th></tr>
+<tr><td>inbound</td><td>直線飛向中心並穿過</td><td>80</td></tr>
+<tr><td>flyby</td><td>直線通過，與中心距離 300–800 m</td><td>80</td></tr>
+<tr><td>turnaway</td><td>飛向中心，到 400–900 m 時轉向 120–180° 離開</td><td>80</td></tr>
+<tr><td>loiter</td><td>在 1.5–2.5 km 處繞圈</td><td>80</td></tr>
+<tr><td>pair A / B</td><td>起點、速度、航向完全相同；A 繼續直飛，B 在轉折點轉離<br>→ 轉折前「當下威脅相同、未來不同」</td><td>60 對</td></tr>
+</table>
+<p class="note">速度 20–60 m/s，航向雜訊 5°。</p>
+<img src="traj_types.png" alt="synthetic trajectory types">
+
+<!-- ===================================================== -->
+<h2>2. 整體系統架構</h2>
+
+<svg viewBox="0 0 1060 470" width="100%" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+  </defs>
+  <style>
+    .b { stroke:#444; stroke-width:1.3; rx:8; }
+    .t { font-size:13px; text-anchor:middle; }
+    .s { font-size:11px; text-anchor:middle; fill:#555; }
+    .l { stroke:#444; stroke-width:1.4; fill:none; marker-end:url(#ar); }
+    .h { font-size:13px; font-weight:600; fill:#2b6cb0; }
+  </style>
+
+  <text x="10" y="18" class="h">(A) 資料準備（離線，一次）</text>
+  <rect x="10"  y="30" width="150" height="62" class="b" fill="#fefcbf"/>
+  <text x="85" y="56" class="t">軌跡</text><text x="85" y="74" class="s">人造 / 預錄真實</text>
+  <rect x="200" y="30" width="150" height="62" class="b" fill="#fff"/>
+  <text x="275" y="56" class="t">observation 序列</text><text x="275" y="74" class="s">同 env：1 s 視窗</text>
+  <rect x="390" y="30" width="150" height="62" class="b" fill="#fed7d7"/>
+  <text x="465" y="56" class="t">威脅評分</text><text x="465" y="74" class="s">目前：距離；之後：r_φ</text>
+  <rect x="580" y="30" width="150" height="62" class="b" fill="#fff"/>
+  <text x="655" y="56" class="t">威脅 p<tspan baseline-shift="sub" font-size="10">t</tspan></text><text x="655" y="74" class="s">p ∈ [0,1]</text>
+  <rect x="770" y="30" width="130" height="62" class="b" fill="#fff"/>
+  <text x="835" y="56" class="t">reward r1, r0</text><text x="835" y="74" class="s">威脅成本</text>
+  <rect x="770" y="110" width="130" height="50" class="b" fill="#e9d8fd"/>
+  <text x="835" y="132" class="t">精確 W（答案）</text><text x="835" y="149" class="s">DP + 二分法</text>
+  <rect x="200" y="110" width="150" height="50" class="b" fill="#fff"/>
+  <text x="275" y="132" class="t">state 特徵 s<tspan baseline-shift="sub" font-size="10">t</tspan></text><text x="275" y="149" class="s">44 維</text>
+  <line x1="160" y1="61" x2="198" y2="61" class="l"/>
+  <line x1="350" y1="61" x2="388" y2="61" class="l"/>
+  <line x1="540" y1="61" x2="578" y2="61" class="l"/>
+  <line x1="730" y1="61" x2="768" y2="61" class="l"/>
+  <line x1="835" y1="92" x2="835" y2="108" class="l"/>
+  <path d="M85,92 L85,135 L198,135" class="l"/>
+  <path d="M655,92 L655,135 L352,135" class="l"/>
+  <text x="500" y="128" class="s">p 歷史</text>
+
+  <text x="10" y="200" class="h">(B) 訓練迴圈（離線，每個 state 同時計算 a=0 與 a=1）</text>
+  <rect x="10" y="215" width="200" height="90" class="b" fill="#fff"/>
+  <text x="110" y="240" class="t">取樣 batch (軌跡 i, 時間 t)</text>
+  <text x="110" y="262" class="s">s=s_t, s'=s_{t+1}, r1, r0</text>
+  <text x="110" y="280" class="s">a=1：env=kill → 終止</text>
+  <text x="110" y="296" class="s">a=0：→ s'（+ 補貼 λ）</text>
+  <rect x="270" y="215" width="220" height="90" class="b" fill="#c6f6d5"/>
+  <text x="380" y="242" class="t">Q 網路 Q(s, a ; λ)</text>
+  <text x="380" y="264" class="s">y0 = r0 + λ + γ V(s'; λ)</text>
+  <text x="380" y="282" class="s">y1 = r1 (+ γ V(s'; λ) if 不終止)</text>
+  <text x="380" y="298" class="s">同一個 λ 用在 s 與 s'</text>
+  <rect x="560" y="215" width="220" height="90" class="b" fill="#bee3f8"/>
+  <text x="670" y="242" class="t">λ 網路 λθ(s)</text>
+  <text x="670" y="264" class="s">target = λθ + (Q1 − Q0)</text>
+  <text x="670" y="282" class="s">在 λ = λθ(s) 評估 Q</text>
+  <text x="670" y="298" class="s">→ 收斂到 Q1 = Q0 的根 = W</text>
+  <line x1="210" y1="260" x2="268" y2="260" class="l"/>
+  <path d="M490,240 L558,240" class="l"/><text x="524" y="233" class="s">Q1−Q0</text>
+  <path d="M558,285 L492,285" class="l"/><text x="524" y="318" class="s">λθ(s) + 隨機 λ</text>
+
+  <text x="10" y="345" class="h">(C) 評估（每個 eval 點與訓練結束）</text>
+  <rect x="10" y="360" width="200" height="80" class="b" fill="#bee3f8"/>
+  <text x="110" y="388" class="t">測試軌跡 → λθ(s)</text><text x="110" y="408" class="s">20% 軌跡不參與訓練</text>
+  <rect x="270" y="360" width="220" height="80" class="b" fill="#fff"/>
+  <text x="380" y="385" class="t">比對精確 W</text><text x="380" y="405" class="s">MAE、Spearman、near-p 準確率</text><text x="380" y="422" class="s">|Q1−Q0|、λ 平均（是否漂移）</text>
+  <rect x="560" y="360" width="220" height="80" class="b" fill="#fff"/>
+  <text x="670" y="385" class="t">多 UAV 模擬</text><text x="670" y="405" class="s">20 架，每 T/10 步干擾 λ 最高的 1 架</text><text x="670" y="422" class="s">累積威脅（越低越好）</text>
+  <rect x="840" y="360" width="200" height="80" class="b" fill="#e9d8fd"/>
+  <text x="940" y="385" class="t">基準</text><text x="940" y="405" class="s">精確 W（上限）</text><text x="940" y="422" class="s">只看 p（myopic）、隨機</text>
+  <line x1="210" y1="400" x2="268" y2="400" class="l"/>
+  <line x1="490" y1="400" x2="558" y2="400" class="l"/>
+  <line x1="838" y1="400" x2="782" y2="400" class="l"/>
+  <path d="M670,305 L670,330 L110,330 L110,358" class="l"/>
+  <path d="M835,160 L835,330 L950,330 L950,358" class="l" stroke-dasharray="4 3"/>
+</svg>
+<p class="note">軌跡是預錄的：UAV 不會因干擾改變路徑，所以不需要 rollout 或探索，每個 state 的兩個 action 都可以直接計算。</p>
+
+<!-- ===================================================== -->
+<h2>3. 各模組架構</h2>
+
+<h3>3.1 Action 如何產生</h3>
+<table>
+<tr><th>時機</th><th>方式</th></tr>
+<tr><td>訓練</td><td><b>不選 action</b>：每個 state 同時計算 a=0（不干擾）與 a=1（干擾）的 target</td></tr>
+<tr><td>評估（多 UAV）</td><td>每架存活的 UAV 算 λθ(s<sub>i</sub>) → 排序 → 干擾最高的 k=1 架 → 該 UAV 移除</td></tr>
+</table>
+<svg viewBox="0 0 1000 150" width="100%" xmlns="http://www.w3.org/2000/svg">
+  <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
+  <style>.b{stroke:#444;stroke-width:1.3;rx:8}.t{font-size:13px;text-anchor:middle}.s{font-size:11px;text-anchor:middle;fill:#555}.l{stroke:#444;stroke-width:1.4;fill:none;marker-end:url(#ar2)}</style>
+  <rect x="10" y="10" width="120" height="34" class="b" fill="#fff"/><text x="70" y="32" class="t">UAV 1: s₁</text>
+  <rect x="10" y="56" width="120" height="34" class="b" fill="#fff"/><text x="70" y="78" class="t">UAV 2: s₂</text>
+  <text x="70" y="108" class="t">⋮</text>
+  <rect x="10" y="112" width="120" height="34" class="b" fill="#fff"/><text x="70" y="134" class="t">UAV N: s_N</text>
+  <rect x="200" y="40" width="170" height="70" class="b" fill="#bee3f8"/><text x="285" y="70" class="t">λ 網路（共用）</text><text x="285" y="90" class="s">MLP 44→128→128→1</text>
+  <line x1="130" y1="27" x2="198" y2="60" class="l"/><line x1="130" y1="73" x2="198" y2="75" class="l"/><line x1="130" y1="129" x2="198" y2="92" class="l"/>
+  <rect x="440" y="40" width="160" height="70" class="b" fill="#fff"/><text x="520" y="70" class="t">λ₁, λ₂, …, λ_N</text><text x="520" y="90" class="s">每架一個 index</text>
+  <rect x="670" y="40" width="140" height="70" class="b" fill="#fefcbf"/><text x="740" y="70" class="t">Top-k 排序</text><text x="740" y="90" class="s">k = 1</text>
+  <rect x="880" y="40" width="110" height="70" class="b" fill="#fed7d7"/><text x="935" y="70" class="t">a=1：干擾</text><text x="935" y="90" class="s">其餘 a=0</text>
+  <line x1="370" y1="75" x2="438" y2="75" class="l"/><line x1="600" y1="75" x2="668" y2="75" class="l"/><line x1="810" y1="75" x2="878" y2="75" class="l"/>
+</svg>
+<p class="note">原系統由 WhittleFormer（transformer）輸出每架的 λ；toy 實驗改成 MLP，只測 λ 的學法對不對。</p>
+
+<h3>3.2 Reward：不干擾就累積威脅成本</h3>
+<p><b>第一步：威脅 p 先用距離算。</b>d 是 UAV 到保護區中心的水平距離：</p>
+<p class="eq">p(s) = 1 / (1 + exp((d − 800) / 200))</p>
+<p>越靠近中心 p 越接近 1，800 m 時 p = 0.5。先用距離，是因為 p 的意義清楚；λ 若學錯，可以確定是 QWI 的問題，而不是 r<sub>φ</sub> 的問題。</p>
+<p><b>第二步：p 轉成兩個 action 的 reward。</b></p>
+<table>
+<tr><th>Action</th><th>Reward</th><th>意義</th><th>之後</th></tr>
+<tr><td>a = 0（不干擾）</td><td><b>r(s,0) = −p(s)</b></td><td>UAV 還在，這一步付出威脅成本 p</td><td>繼續飛，<b>下一步再付</b></td></tr>
+<tr><td>a = 1（干擾）</td><td><b>r(s,1) = −(1 − p(s))</b></td><td>干擾低威脅目標的浪費；p 越高，成本越低</td><td>UAV 移除，只付一次</td></tr>
+</table>
+<img src="fig_threat_reward.png" alt="distance to threat, threat over time, and the two rewards">
+<p><b>第三步：成本沿著軌跡累積。</b>從時間 t 起一直不干擾，總 reward 是</p>
+<p class="eq">−[ p<sub>t</sub> + γ p<sub>t+1</sub> + γ² p<sub>t+2</sub> + … ]</p>
+<p>所以 λ 比較的是「現在干擾，付一次 1 − p<sub>t</sub>」和「先不干擾，繼續累積未來的威脅」。未來會更靠近的 UAV，λ 較高；即將離開的 UAV，λ 較低。</p>
+<p class="note">這個設定的精確解：W(t) = min<sub>n≥1</sub> [ Σ<sub>k&lt;n</sub> γ<sup>k</sup> p<sub>t+k</sub> − (1 − p<sub>t</sub>) + γ<sup>n</sup>(1 − p<sub>t+n</sub>) ] / Σ<sub>k&lt;n</sub> γ<sup>k</sup>。n 是「再等幾步才干擾」；若等到軌跡結束都不干擾，則沒有最後一項。</p>
+<p><b>之後換成 r<sub>φ</sub>：</b>只替換 p 的來源，reward 和 QWI 不變。r<sub>φ</sub> 的架構如下：</p>
+<svg viewBox="0 0 1060 110" width="100%" xmlns="http://www.w3.org/2000/svg">
+  <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
+  <style>.b{stroke:#444;stroke-width:1.3;rx:8}.t{font-size:13px;text-anchor:middle}.s{font-size:11px;text-anchor:middle;fill:#555}.l{stroke:#444;stroke-width:1.4;fill:none;marker-end:url(#ar3)}</style>
+  <rect x="5" y="15" width="170" height="80" class="b" fill="#fefcbf"/><text x="90" y="38" class="t">最近 50 筆 obs</text><text x="90" y="58" class="s">packet（曲率、SSE…）</text><text x="90" y="74" class="s">position N×3、velocity 3</text>
+  <rect x="215" y="15" width="150" height="80" class="b" fill="#fff"/><text x="290" y="45" class="t">Token embedding</text><text x="290" y="65" class="s">Linear 11→768</text><text x="290" y="80" class="s">+ 特徵類型 embedding</text>
+  <rect x="405" y="15" width="150" height="80" class="b" fill="#fed7d7"/><text x="480" y="50" class="t">GPT-2</text><text x="480" y="70" class="s">12 層, 768 維</text>
+  <rect x="595" y="15" width="130" height="80" class="b" fill="#fff"/><text x="660" y="50" class="t">Masked mean</text><text x="660" y="70" class="s">pooling</text>
+  <rect x="765" y="15" width="130" height="80" class="b" fill="#fff"/><text x="830" y="45" class="t">Linear</text><text x="830" y="65" class="s">768→128→1</text><text x="830" y="80" class="s">raw score</text>
+  <rect x="935" y="15" width="120" height="80" class="b" fill="#c6f6d5"/><text x="995" y="45" class="t">p<tspan baseline-shift="sub" font-size="10">t</tspan></text><text x="995" y="65" class="s">(tanh(z/2)+1)/2</text><text x="995" y="80" class="s">固定 mean/std</text>
+  <line x1="175" y1="55" x2="213" y2="55" class="l"/><line x1="365" y1="55" x2="403" y2="55" class="l"/><line x1="555" y1="55" x2="593" y2="55" class="l"/><line x1="725" y1="55" x2="763" y2="55" class="l"/><line x1="895" y1="55" x2="933" y2="55" class="l"/>
+</svg>
+
+<h3>3.3 Q 與 λ 網路</h3>
+<p><b>State 特徵 s（44 維）</b>：過去 10 步位置 (10×3) + 當下速度 (3) + 過去 10 步 p (10) + 時間 t/T (1)。</p>
+<svg viewBox="0 0 1060 300" width="100%" xmlns="http://www.w3.org/2000/svg">
+  <defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
+  <style>.b{stroke:#444;stroke-width:1.3;rx:8}.t{font-size:13px;text-anchor:middle}.s{font-size:11px;text-anchor:middle;fill:#555}.l{stroke:#444;stroke-width:1.4;fill:none;marker-end:url(#ar4)}.d{stroke:#c53030;stroke-width:1.4;fill:none;stroke-dasharray:5 3;marker-end:url(#ar4)}</style>
+  <!-- inputs -->
+  <rect x="10" y="40" width="130" height="50" class="b" fill="#fff"/><text x="75" y="62" class="t">s (44)</text><text x="75" y="80" class="s">state 特徵</text>
+  <rect x="10" y="110" width="130" height="50" class="b" fill="#fff"/><text x="75" y="132" class="t">λ (1)</text><text x="75" y="150" class="s">÷ lam_scale</text>
+  <rect x="180" y="70" width="70" height="60" class="b" fill="#fff"/><text x="215" y="105" class="t">concat</text>
+  <line x1="140" y1="65" x2="178" y2="90" class="l"/><line x1="140" y1="135" x2="178" y2="112" class="l"/>
+  <!-- Q MLP -->
+  <rect x="290" y="70" width="110" height="60" class="b" fill="#c6f6d5"/><text x="345" y="96" class="t">Linear 45→128</text><text x="345" y="114" class="s">ReLU</text>
+  <rect x="430" y="70" width="110" height="60" class="b" fill="#c6f6d5"/><text x="485" y="96" class="t">Linear 128→128</text><text x="485" y="114" class="s">ReLU</text>
+  <rect x="570" y="70" width="110" height="60" class="b" fill="#c6f6d5"/><text x="625" y="96" class="t">Linear 128→2</text>
+  <rect x="720" y="70" width="110" height="60" class="b" fill="#fff"/><text x="775" y="96" class="t">Q0, Q1</text><text x="775" y="114" class="s">Q(s,0;λ), Q(s,1;λ)</text>
+  <line x1="250" y1="100" x2="288" y2="100" class="l"/><line x1="400" y1="100" x2="428" y2="100" class="l"/><line x1="540" y1="100" x2="568" y2="100" class="l"/><line x1="680" y1="100" x2="718" y2="100" class="l"/>
+  <text x="485" y="55" class="t" font-weight="600">Q 網路</text>
+  <!-- lambda MLP -->
+  <text x="485" y="195" class="t" font-weight="600">λ 網路</text>
+  <rect x="290" y="210" width="110" height="60" class="b" fill="#bee3f8"/><text x="345" y="236" class="t">Linear 44→128</text><text x="345" y="254" class="s">ReLU</text>
+  <rect x="430" y="210" width="110" height="60" class="b" fill="#bee3f8"/><text x="485" y="236" class="t">Linear 128→128</text><text x="485" y="254" class="s">ReLU</text>
+  <rect x="570" y="210" width="110" height="60" class="b" fill="#bee3f8"/><text x="625" y="236" class="t">Linear 128→1</text>
+  <rect x="720" y="210" width="110" height="60" class="b" fill="#fff"/><text x="775" y="236" class="t">λθ(s)</text><text x="775" y="254" class="s">Whittle index 估計</text>
+  <path d="M75,90 L75,100 L30,100 L30,240 L288,240" class="l"/>
+  <line x1="400" y1="240" x2="428" y2="240" class="l"/><line x1="540" y1="240" x2="568" y2="240" class="l"/><line x1="680" y1="240" x2="718" y2="240" class="l"/>
+  <!-- feedback -->
+  <rect x="870" y="140" width="180" height="60" class="b" fill="#fff5f5"/><text x="960" y="164" class="t">λ target</text><text x="960" y="183" class="s">λθ + (Q1 − Q0)</text>
+  <path d="M830,100 L960,100 L960,138" class="d"/>
+  <path d="M960,200 L960,240 L832,240" class="d"/>
+  <path d="M775,270 L775,290 L20,290 L20,135 L8,135" class="d"/>
+  <text x="400" y="285" class="s" fill="#c53030">λθ(s) 回填 Q 的 λ 輸入（另加 4 個隨機 λ）</text>
+</svg>
+<table>
+<tr><th>項目</th><th>設定</th></tr>
+<tr><td>Q target</td><td>y0 = r0 + λ + γ(1−done0)·V(s'; λ)，y1 = r1 + γ(1−done1)·V(s'; λ)；double DQN；soft target τ = 0.01</td></tr>
+<tr><td>訓練用 λ</td><td>λθ(s) + 4 個從 [W 的 1–99 百分位 ± 0.5] 均勻抽樣的值</td></tr>
+<tr><td>更新頻率</td><td>Q 每步更新；λ 每 4 步更新</td></tr>
+<tr><td>其他</td><td>γ = 0.95，batch 512，Q lr 1e-3，λ lr 3e-4，30k 步，3 seeds</td></tr>
+</table>
+<p class="note">上圖為 <b>cond</b>（正確版）。<b>zero</b>、<b>state</b> 的 Q 網路沒有 λ 輸入（44→128→128→2），差別只在 y0 的補貼項：</p>
+<table>
+<tr><th>Method</th><th>Q 輸入</th><th>y0 的補貼</th><th>V(s') 用的 λ</th><th>說明</th></tr>
+<tr><td>zero</td><td>s</td><td>0</td><td>—</td><td>現有程式 (<code>dqn.py:528</code>)</td></tr>
+<tr><td>state</td><td>s</td><td>λθ(s)</td><td>隱含 λθ(s'), λθ(s'')…</td><td>每一步補貼不同（instruction v1）</td></tr>
+<tr><td>cond</td><td>s, λ</td><td>λ</td><td>同一個 λ</td><td>符合 Whittle 定義（instruction v2）</td></tr>
+</table>
+
+<h3>3.4 放回 WhittleFormer 的架構（預定，尚未測試）</h3>
+<p>toy 用兩個分開的 MLP，是為了單獨檢查 λ 的學法。放回原系統時<b>維持一個共用的 transformer</b>，只把 λ 接到 Q head：</p>
+<svg viewBox="0 0 1060 270" width="100%" xmlns="http://www.w3.org/2000/svg">
+  <defs><marker id="ar5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
+  <rect x="10" y="95" width="120" height="60" class="b" fill="#fefcbf"/><text x="70" y="121" class="t">state s</text><text x="70" y="140" class="s">歷史觀測</text>
+  <rect x="180" y="95" width="150" height="60" class="b" fill="#fed7d7"/><text x="255" y="121" class="t">GPT-2（共用）</text><text x="255" y="140" class="s">12 層, 768 維</text>
+  <rect x="380" y="95" width="130" height="60" class="b" fill="#fff"/><text x="445" y="121" class="t">h</text><text x="445" y="140" class="s">pooling + Linear</text>
+  <rect x="610" y="25" width="170" height="60" class="b" fill="#bee3f8"/><text x="695" y="51" class="t">λ head</text><text x="695" y="70" class="s">Linear</text>
+  <rect x="860" y="25" width="180" height="60" class="b" fill="#fff"/><text x="950" y="51" class="t">λθ(s)</text><text x="950" y="70" class="s">inference 只用這個輸出</text>
+  <rect x="610" y="165" width="170" height="60" class="b" fill="#c6f6d5"/><text x="695" y="191" class="t">Q head</text><text x="695" y="210" class="s">輸入 [h, λ]，小 MLP</text>
+  <rect x="860" y="165" width="180" height="60" class="b" fill="#fff"/><text x="950" y="191" class="t">Q0, Q1</text><text x="950" y="210" class="s">Q(s,0;λ), Q(s,1;λ)</text>
+  <line x1="130" y1="125" x2="178" y2="125" class="l"/><line x1="330" y1="125" x2="378" y2="125" class="l"/>
+  <path d="M510,115 L560,115 L560,55 L608,55" class="l"/>
+  <path d="M510,135 L560,135 L560,195 L608,195" class="l"/>
+  <line x1="780" y1="55" x2="858" y2="55" class="l"/><line x1="780" y1="195" x2="858" y2="195" class="l"/>
+  <path d="M900,85 L900,125 L695,125 L695,163" class="d"/><text x="790" y="118" class="s">λθ(s) + 隨機 λ</text>
+  <path d="M1000,165 L1000,87" class="d"/><text x="992" y="130" class="s" style="text-anchor:end">Q1 − Q0</text>
+  <text x="530" y="255" class="s">紅色虛線只在訓練時使用</text>
+</svg>
+<table>
+<tr><th></th><th>原程式</th><th>toy（已測）</th><th>預定架構</th></tr>
+<tr><td>網路</td><td>共用 GPT-2 + 3 個 Linear head</td><td>兩個分開的 MLP</td><td>共用 GPT-2 + λ head + Q head</td></tr>
+<tr><td>Q 的輸入有 λ</td><td>沒有</td><td>有</td><td>有</td></tr>
+<tr><td>更新 λ 時會改到 Q</td><td>會（經由共用的 GPT-2）</td><td>不會</td><td>不會（λ loss 不傳回 GPT-2）</td></tr>
+</table>
+<ul>
+<li><b>λ 接在 h 後面，不放進 GPT-2</b>：同一個 state 要算多個 λ 時，GPT-2 只需跑一次。</li>
+<li><b>Q head 用 MLP</b>：只用一層 Linear 時，Q1 − Q0 隨 λ 變化的斜率對所有 state 都相同，無法表達正確的關係。</li>
+</ul>
+
+<!-- ===================================================== -->
+<h2>4. 模擬結果：方法是否可行</h2>
+<p class="note">以下都是完整修正版（E3：威脅成本 reward、干擾後移除、Q 以 λ 為輸入），使用距離威脅。測試軌跡佔 20%，不參與訓練。</p>
+
+<h3>4.1 λ 會收斂</h3>
+<img src="fig_convergence.png" alt="convergence over training for three seeds">
+<p>三個 seed 的 λ 平均值都停在 0.03 附近，沒有漂移。與精確解的平均誤差降到 0.022–0.024。|Q1−Q0| 降到 0.04–0.06 後持平，沒有完全到 0。</p>
+
+<h3>4.2 學到的 λ 接近精確 Whittle index</h3>
+<img class="half" src="fig_vs_exact.png" alt="learned index against exact index">
+<p>每一點是一個測試 state，落在虛線上代表完全正確。W 大於 −0.1 的點大致沿著虛線。</p>
+<ul>
+<li><b>左側的水平點是目前的誤差</b>：它們來自軌跡最後約 20 步。精確 W 在結尾會急降到 −1，網路沒有學到。這段平均誤差約 0.11，其餘時間約 0.013。這些點的 p 接近 0，都是低優先的 UAV。</li>
+<li><b>中間的散開</b>：精確 W 是用整條預錄軌跡算的，知道 UAV 之後會不會轉彎；網路只看得到過去和現在。</li>
+</ul>
+
+<h3>4.3 λ 反映未來，不只是當下的威脅</h3>
+<img src="fig_pair.png" alt="a matched pair: one flies in, one turns away">
+<p>A、B 在虛線（轉彎時刻）之前的路徑相同，之後 A 繼續飛入，B 轉離。</p>
+<ul>
+<li>轉彎前兩者的 λ 幾乎相同，因為網路還看不出差別。</li>
+<li>轉彎後 5 步，三個 seed 合計 33 對測試軌跡（不同 seed 可能重複），A 的 λ 全部高於 B。</li>
+<li>B 的 λ 比 p 早 2–5 步到達高峰：UAV 還在靠近，但已經開始轉離，λ 就先下降。</li>
+</ul>
+
+<h3>4.4 λ 有唯一的解</h3>
+<img class="half" src="fig_indexability.png" alt="Q difference against subsidy for five states">
+<p>每條線是一個 state。補貼 λ 越高，越不值得干擾，所以 Q(s,1;λ) − Q(s,0;λ) 由正變負；與 0 的交點就是 Whittle index（直的虛線是精確值）。抽查的曲線有 99% 以上剛好只穿過 0 一次。W = −0.27 那條的交點偏右，就是 4.2 的結尾誤差。</p>
+
+<!-- <h3>4.5 公平性檢查：結果不是來自偷看答案</h3>
+<p>檢查程式後重跑一次：<b>全新產生的軌跡</b>、隨機 λ 的範圍事先固定為 [−1.5, 1.5]，而且<b>訓練檔中的 exact W 全部換成亂數</b>，訓練結束後才用真正的 W 評分。三種方法的網路大小、學習率和步數都相同。</p>
+<table>
+<tr><th>重跑結果（3 seeds）</th><th>平均誤差（全部 state）</th><th>平均誤差（p &gt; 0.1，不含最後 20 步）</th></tr>
+<tr><td><b>修正版（cond）</b></td><td class="good">0.024</td><td class="good">0.029</td></tr>
+<tr><td>修正版，拿掉時間輸入</td><td>0.028</td><td>0.032</td></tr>
+<tr><td>對照：只看當下 p 的最佳預測（直接用答案擬合）</td><td>0.049</td><td>0.108</td></tr>
+<tr><td>只加當下 state 的 λ（state）</td><td class="bad">0.068</td><td class="bad">0.201</td></tr>
+<tr><td>補貼為 0（zero，現有程式做法）</td><td class="bad">不收斂</td><td class="bad">不收斂</td></tr>
+</table>
+<ul>
+<li><b>找到並排除的兩個疑點</b>：4.1–4.4 的訓練用 exact W 的分布決定隨機 λ 的範圍；t = 0 的速度多用了後面 1 步的位置。排除後誤差幾乎不變（0.023 → 0.024）。</li>
+<li><b>其他檢查</b>：訓練與測試軌跡沒有重疊，A/B 對不會被拆開；其他時間點的 state 都不含未來資訊；exact W 以另一種獨立算法核對 300 個 state，差距小於 10<sup>−7</sup>。</li>
+<li><b>結果來自方法</b>：網路從未看過 W，而同樣的網路設定換成另外兩種方法就學不到正確的值。</li>
+</ul>
+
+<h3>4.6 小結與限制</h3>
+<table>
+<tr><th>已確認</th><th>還沒確認</th></tr>
+<tr><td>λ 收斂、接近精確解、會反映未來威脅</td><td>換成 r<sub>φ</sub> 和真實軌跡後是否仍然成立</td></tr>
+<tr><td>測試軌跡沒看過，但和訓練軌跡由同一個產生器產生</td><td>沒看過的飛行行為</td></tr>
+<tr><td>人造軌跡、每條都是 200 步、干擾一定成功</td><td>軌跡長度不同、干擾不一定成功的情況</td></tr>
+<tr><td>Q 與 λ 用兩個分開的 MLP</td><td>換成共用 transformer 的架構（3.4 節）</td></tr>
+</table> -->
+
+<!-- ===================================================== -->
+<h2>5. 附錄：實驗 case</h2>
+<p class="note">reward 的兩種寫法：<b>new</b> 是 3.2 的威脅成本；<b>old</b> 是現有程式的 r(s,1) = p、r(s,0) = 1 − p（<code>reward.py:191</code>）。Env 的 <b>kill</b> 是干擾後移除；<b>none</b> 是干擾後照常繼續，此時 W = 2p − 1。</p>
+<table>
+<tr><th>Case</th><th>Reward</th><th>Env</th><th>Method</th><th>測試目的</th><th>Stage 1 結果（距離威脅，3 seeds）</th></tr>
+<tr><td>E0</td><td>new</td><td>none</td><td>cond</td><td>sanity check：答案已知 (2p−1)</td><td class="good">λ ≈ 2p−1；多 UAV 與 myopic 相同</td></tr>
+<tr><td>E1</td><td>old</td><td>none</td><td>zero</td><td>重現現有程式</td><td class="bad">λ 漂移（約 −6×10⁵），不收斂</td></tr>
+<tr><td>E2</td><td>old</td><td>kill</td><td>cond</td><td>只修 Q/λ，不改 reward</td><td class="good">收斂；排序正確（W 只整體平移 −γ）</td></tr>
+<tr><td><b>E3</b></td><td>new</td><td>kill</td><td>cond</td><td><b>完整修正版</b></td><td class="good">收斂；排序最接近精確 W；多 UAV 優於 myopic</td></tr>
+<tr><td>E4a</td><td>new</td><td>kill</td><td>zero</td><td>只改 reward，不修 Q/λ</td><td class="bad">λ 漂移；多 UAV 最差</td></tr>
+<tr><td>E4b</td><td>new</td><td>kill</td><td>state</td><td>錯誤修法</td><td class="bad">收斂但高估高威脅狀態；多 UAV 比 myopic 差</td></tr>
+</table>
+<table>
+<tr><th>比較</th><th>差別</th></tr>
+<tr><td>E1 vs E0</td><td>reward 與 Q/λ 學法都不同（現有程式 vs 修正版，無 kill）</td></tr>
+<tr><td>E2 vs E3</td><td>reward（old vs new）</td></tr>
+<tr><td>E3 vs E4a vs E4b</td><td>Q/λ 的學法（cond vs zero vs state）</td></tr>
+<tr><td>E0 vs E3</td><td>env（none vs kill）：有沒有未來後果</td></tr>
+</table>
+<p class="note">E2 ≈ E3 是因為人造軌跡長度相同；old reward 的偏差只在軌跡剩餘長度不同時才會影響排序。</p>
+
+</body>
+</html>

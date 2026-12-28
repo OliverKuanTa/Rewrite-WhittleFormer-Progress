@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>exact W 計算演示</title>
+<style>
+  body { font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; max-width: 1040px; margin: 20px auto; padding: 0 20px; color: #222; background: #fff; line-height: 1.55; }
+  h1 { font-size: 23px; margin: 0 0 4px; }
+  p { margin: 6px 0; }
+  .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 14px 0 6px; }
+  button { font: inherit; padding: 6px 18px; border: 1px solid #2b6cb0; border-radius: 6px; background: #2b6cb0; color: #fff; cursor: pointer; }
+  button.alt { background: #fff; color: #2b6cb0; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #90cdf4; outline-offset: 2px; }
+  input[type=range] { flex: 1; min-width: 180px; }
+  #lam { font-size: 20px; font-weight: 600; min-width: 92px; font-variant-numeric: tabular-nums; }
+  #msg { min-height: 52px; padding: 10px 14px; background: #edf2f7; border-radius: 6px; margin-bottom: 14px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 24px; }
+  h2 { font-size: 17px; margin: 0; }
+  svg { width: 100%; display: block; }
+  svg text { font-size: 12px; fill: #444; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { border-bottom: 1px solid #ddd; padding: 5px 6px; text-align: left; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.win td { background: #fefcbf; font-weight: 600; }
+  .sw { display: inline-block; width: 22px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 8px; }
+  h3 { font-size: 17px; margin: 26px 0 6px; }
+  .eq { margin: 8px 0 8px 20px; font-size: 17px; overflow-x: auto; }
+  .eq div { margin: 5px 0; white-space: nowrap; }
+  .frac { display: inline-block; vertical-align: middle; text-align: center; }
+  .frac span { display: block; padding: 2px 8px; }
+  .frac span + span { border-top: 1.5px solid #222; }
+  .scroll { overflow-x: auto; }
+  td.best { background: #fefcbf; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>exact W 是怎麼算出來的</h1>
+<p>兩架 UAV 現在的威脅相同（p = 0.6），只剩 3 步，γ = 0.95。慢慢提高補貼 λ，看哪個 λ 會讓「先等」追上「現在干擾」。</p>
+
+<div class="bar">
+  <button id="play">播放</button>
+  <button id="reset" class="alt">重來</button>
+  <input id="s" type="range" min="0" max="0.7" step="0.001" value="0" aria-label="補貼 λ">
+  <span id="lam"></span>
+</div>
+<div id="msg" aria-live="polite"></div>
+<div class="cols" id="cols"></div>
+<p style="color:#555;font-size:13px;margin-top:16px">干擾付一次 1 − p，之後 UAV 移除。不干擾則每一步付 p，並得到補貼 λ。每條斜線是一種「先等」的做法；λ 越高，斜線越高。</p>
+
+<h2 style="font-size:20px;margin-top:34px;border-top:1px solid #ccc;padding-top:20px">數學式與計算</h2>
+<p>t 是現在，T 是最後一步，λ 是補貼。軌跡已知，所以未來項不用取期望值。</p>
+
+<h3>1. Reward 與 Bellman 方程式</h3>
+<div class="eq">
+  <div>r(s,1) = −(1 − p)，r(s,0) = −p</div>
+  <div>Q<sub>1</sub>(t) = −(1 − p<sub>t</sub>)</div>
+  <div>Q<sub>0</sub>(t; λ) = −p<sub>t</sub> + λ + γ V(t+1; λ)</div>
+  <div>V(t; λ) = max{ Q<sub>0</sub>(t; λ), Q<sub>1</sub>(t) }，V(T+1; λ) = 0</div>
+</div>
+<p>干擾後 UAV 移除，所以 Q<sub>1</sub> 沒有未來項，也沒有補貼。例子中兩架現在都是 p = 0.6，所以 Q<sub>1</sub> = −(1 − 0.6) = <b>−0.4</b>，就是圖中的紅色虛線。</p>
+
+<h3>2. Whittle index 的定義</h3>
+<div class="eq"><div>W(t) = min{ λ : Q<sub>0</sub>(t; λ) ≥ Q<sub>1</sub>(t) }</div></div>
+<p>也就是讓「先等」和「現在干擾」一樣好（Q<sub>0</sub> = Q<sub>1</sub>）的補貼。</p>
+
+<h3>3. 展開後的算式</h3>
+<div class="eq"><div>W(t) = min<sub>n≥1</sub> <span class="frac"><span>Σ<sub>k&lt;n</sub> γ<sup>k</sup> p<sub>t+k</sub> + γ<sup>n</sup>(1 − p<sub>t+n</sub>) − (1 − p<sub>t</sub>)</span><span>Σ<sub>k&lt;n</sub> γ<sup>k</sup></span></span></div></div>
+<p>n 是等幾步再干擾，k 從 0 開始。分子是等待多付的成本，分母是折扣後領到幾次補貼。若到結束都不干擾，沒有 γ<sup>n</sup>(1 − p<sub>t+n</sub>) 這一項。</p>
+
+<h3>4. 代入例子</h3>
+<div class="scroll"><table>
+  <tr><th>做法</th><th>A（p = 0.6, 0.8, 0.9）</th><th>B（p = 0.6, 0.2, 0.1）</th></tr>
+  <tr><td>等 1 步再干擾</td><td class="best">(0.60 + 0.19 − 0.4) / 1 = 0.39</td><td>(0.60 + 0.76 − 0.4) / 1 = 0.96</td></tr>
+  <tr><td>等 2 步再干擾</td><td>(1.36 + 0.09 − 0.4) / 1.95 = 0.54</td><td>(0.79 + 0.81 − 0.4) / 1.95 = 0.62</td></tr>
+  <tr><td>都不干擾</td><td>(2.17 − 0.4) / 2.85 = 0.62</td><td class="best">(0.88 − 0.4) / 2.85 = 0.17</td></tr>
+  <tr><td><b>W（取最小）</b></td><td><b>0.39</b></td><td><b>0.17</b></td></tr>
+</table></div>
+<p><b>等幾步：</b>不用事先知道，每種 n 都算一次，最小的就是答案。</p>
+
+<h3>5. 為什麼取最小</h3>
+<p>補貼從低往高加，只要有一種等法追上，「等」就和現在干擾一樣好了。以 A 為例（現在干擾 = −0.4）：</p>
+<div class="scroll"><table>
+  <tr><th>做法</th><th class="n">總 reward（λ = 0.39）</th><th class="n">總 reward（λ = 0.54）</th></tr>
+  <tr><td>等 1 步再干擾</td><td class="n best">−0.40（剛好追上）</td><td class="n">−0.25（已經超過）</td></tr>
+  <tr><td>等 2 步再干擾</td><td class="n">−0.69</td><td class="n">−0.40（剛好追上）</td></tr>
+  <tr><td>都不干擾</td><td class="n">−1.06</td><td class="n">−0.64</td></tr>
+</table></div>
+<p>λ = 0.54 時，等 1 步已經比現在干擾好，兩邊不再相等，所以 W 是 0.39。Q<sub>0</sub> 取所有等法中最大的 reward，對應到補貼就是取最小的 λ。</p>
+
+<h3>6. 用 Bellman 方程式驗算（從最後一步往回推）</h3>
+<div class="scroll"><table>
+  <tr><th>UAV</th><th>步</th><th class="n">Q<sub>1</sub></th><th>Q<sub>0</sub></th><th class="n">V</th></tr>
+  <tr><td rowspan="3">A，λ = 0.390</td><td>3</td><td class="n">−0.1</td><td>−0.9 + 0.390 = −0.510</td><td class="n">−0.100</td></tr>
+  <tr><td>2</td><td class="n">−0.2</td><td>−0.8 + 0.390 + 0.95 × (−0.100) = −0.505</td><td class="n">−0.200</td></tr>
+  <tr><td>1</td><td class="n">−0.4</td><td class="best">−0.6 + 0.390 + 0.95 × (−0.200) = −0.400 = Q<sub>1</sub></td><td class="n">−0.400</td></tr>
+  <tr><td rowspan="3">B，λ = 0.168</td><td>3</td><td class="n">−0.9</td><td>−0.1 + 0.168 = 0.068</td><td class="n">0.068</td></tr>
+  <tr><td>2</td><td class="n">−0.8</td><td>−0.2 + 0.168 + 0.95 × 0.068 = 0.033</td><td class="n">0.033</td></tr>
+  <tr><td>1</td><td class="n">−0.4</td><td class="best">−0.6 + 0.168 + 0.95 × 0.033 = −0.400 = Q<sub>1</sub></td><td class="n">−0.400</td></tr>
+</table></div>
+
+<h3>7. 和 QWI 的關係</h3>
+<div class="eq"><div>λ(s) ← λ(s) + α [ Q<sub>1</sub>(s; λ) − Q<sub>0</sub>(s; λ) ]</div></div>
+<p>QWI 找的是同一個 Q<sub>0</sub> = Q<sub>1</sub>，但不知道未來，Q 由網路學習。exact W 只用來對答案，不參與訓練目標。</p>
+
+<script>
+const g = 0.95, L = 0.7;
+const COL = ["#2b6cb0", "#c05621", "#2f855a"], NAME = ["等 1 步再干擾", "等 2 步再干擾", "都不干擾"];
+const U = [
+  { id: "A", title: "UAV A：繼續靠近", p: [0.6, 0.8, 0.9] },
+  { id: "B", title: "UAV B：正要離開", p: [0.6, 0.2, 0.1] }];
+for (const u of U) {
+  u.jam = -(1 - u.p[0]);
+  u.plans = [1, 2, 3].map(n => {            // reward of plan n = a + b * lambda
+    let a = 0, b = 0;
+    for (let k = 0; k < n; k++) { a -= g ** k * u.p[k]; b += g ** k; }
+    if (n < 3) a -= g ** n * (1 - u.p[n]);
+    return { a, b, tie: (u.jam - a) / b };
+  });
+  u.W = Math.min(...u.plans.map(q => q.tie));
+  u.win = u.plans.findIndex(q => q.tie === u.W);
+}
+const X = l => 48 + l / L * 380, Y = v => 20 + (0.6 - v) / 2.9 * 250;
+const cols = document.getElementById("cols");
+cols.innerHTML = U.map(u => `
+  <section><h2>${u.title}</h2>
+  <svg viewBox="0 0 450 84" role="img" aria-label="${u.title} 各步的威脅 p：${u.p.join("、")}">
+    ${u.p.map((p, k) => `<rect x="${70 + k * 125}" y="${62 - p * 44}" width="64" height="${p * 44}" fill="${k ? "#feb2b2" : "#c53030"}"/>
+      <text x="${102 + k * 125}" y="${57 - p * 44}" text-anchor="middle">p = ${p}</text>
+      <text x="${102 + k * 125}" y="78" text-anchor="middle">${["現在", "下一步", "最後一步"][k]}</text>`).join("")}
+  </svg>
+  <svg viewBox="0 0 450 310" role="img" aria-label="${u.title}：總 reward 隨補貼 λ 的變化，W = ${u.W.toFixed(2)}">
+    <defs><clipPath id="c${u.id}"><rect x="48" y="20" width="380" height="250"/></clipPath></defs>
+    ${[0, -1, -2].map(v => `<line x1="48" x2="428" y1="${Y(v)}" y2="${Y(v)}" stroke="#e8e8e8"/><text x="42" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("")}
+    ${[0, .1, .2, .3, .4, .5, .6, .7].map(v => `<text x="${X(v)}" y="286" text-anchor="middle">${v}</text>`).join("")}
+    <line x1="48" x2="428" y1="270" y2="270" stroke="#888"/>
+    <text x="238" y="305" text-anchor="middle">補貼 λ</text><text x="48" y="13">總 reward</text>
+    <g clip-path="url(#c${u.id})">
+      ${u.plans.map((q, i) => `<line x1="${X(0)}" y1="${Y(q.a)}" x2="${X(L)}" y2="${Y(q.a + q.b * L)}" stroke="${COL[i]}" stroke-width="1.2" opacity=".3"/>
+        <line id="${u.id}l${i}" x1="${X(0)}" y1="${Y(q.a)}" stroke="${COL[i]}" stroke-width="3"/>`).join("")}
+      <line x1="48" x2="428" y1="${Y(u.jam)}" y2="${Y(u.jam)}" stroke="#c53030" stroke-width="3" stroke-dasharray="7 4"/>
+      <line id="${u.id}v" y1="20" y2="270" stroke="#444" stroke-width="1"/>
+      ${u.plans.map((q, i) => `<circle id="${u.id}d${i}" r="4.5" fill="${COL[i]}"/>`).join("")}
+    </g>
+    <g id="${u.id}w" visibility="hidden">
+      <line x1="${X(u.W)}" x2="${X(u.W)}" y1="${Y(u.jam)}" y2="270" stroke="#222" stroke-width="1.5" stroke-dasharray="3 3"/>
+      <circle cx="${X(u.W)}" cy="${Y(u.jam)}" r="9" fill="none" stroke="#222" stroke-width="2.5"/>
+      <text x="${X(u.W) + 8}" y="258" style="font-size:16px;font-weight:700;fill:#222">W = ${u.W.toFixed(2)}</text>
+    </g>
+  </svg>
+  <table><tr><th>做法</th><th class="n">目前的總 reward</th><th class="n">追上時的 λ</th></tr>
+    <tr><td><span class="sw" style="border-color:#c53030;border-top-style:dashed"></span>現在干擾</td><td class="n">${u.jam.toFixed(2)}</td><td class="n">–</td></tr>
+    ${u.plans.map((q, i) => `<tr id="${u.id}r${i}"><td><span class="sw" style="border-color:${COL[i]}"></span>${NAME[i]}</td><td class="n" id="${u.id}t${i}"></td><td class="n" id="${u.id}k${i}"></td></tr>`).join("")}
+  </table></section>`).join("");
+
+const $ = id => document.getElementById(id), s = $("s"), [A, B] = U;
+const f = v => v.toFixed(2).replace("-", "−");
+function draw() {
+  const l = +s.value; $("lam").textContent = "λ = " + l.toFixed(2);
+  for (const u of U) {
+    $(u.id + "v").setAttribute("x1", X(l)); $(u.id + "v").setAttribute("x2", X(l));
+    u.plans.forEach((q, i) => {
+      const y = q.a + q.b * l, e = $(u.id + "l" + i), d = $(u.id + "d" + i);
+      e.setAttribute("x2", X(l)); e.setAttribute("y2", Y(y));
+      d.setAttribute("cx", X(l)); d.setAttribute("cy", Y(y));
+      $(u.id + "t" + i).textContent = f(y);
+      $(u.id + "k" + i).textContent = l >= q.tie ? q.tie.toFixed(2) : "還沒追上";
+    });
+    const hit = l >= u.W;
+    $(u.id + "w").setAttribute("visibility", hit ? "visible" : "hidden");
+    $(u.id + "r" + u.win).className = hit ? "win" : "";
+  }
+  $("msg").innerHTML = l < B.W ? "補貼還不夠：兩架都是<b>現在干擾</b>（紅色虛線）最好。"
+    : l < A.W ? `<b>B 先追上，W = ${B.W.toFixed(2)}</b>。它正要離開，只要一點補貼，「都不干擾」就和現在干擾一樣好。A 還沒追上。`
+    : `<b>A 也追上了，W = ${A.W.toFixed(2)}</b>。兩架現在的 p 相同，但 A 之後更危險，需要更多補貼才值得等，所以 <b>A 優先干擾</b>。`;
+}
+let run = false, last = 0, hold = 0;
+const btn = $("play");
+function stop() { run = false; btn.textContent = "播放"; }
+function tick(t) {
+  if (!run) return;
+  const dt = Math.min(t - last, 50); last = t;
+  if (hold > 0) hold -= dt;
+  else {
+    const l = +s.value, n = Math.min(l + dt * 0.00007, 0.5), w = [B.W, A.W].find(w => l < w && n >= w);
+    s.value = w ? Math.ceil(w * 1000) / 1000 : n;
+    if (w) hold = 2500;
+    draw(); if (w === A.W) return stop();
+  }
+  requestAnimationFrame(tick);
+}
+s.step = "any";
+btn.onclick = () => {
+  if (run) return stop();
+  if (+s.value >= A.W) s.value = 0;
+  run = true; hold = 0; btn.textContent = "暫停"; last = performance.now(); draw(); requestAnimationFrame(tick);
+};
+$("reset").onclick = () => { stop(); s.value = 0; draw(); };
+s.oninput = () => { stop(); draw(); };
+draw();
+</script>
+</body>
+</html>
